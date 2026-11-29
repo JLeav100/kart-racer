@@ -149,6 +149,22 @@ export const CHARACTERS = [
       }
     },
   },
+  {
+    id: 'banana', name: 'Banana', emoji: '🍌', color: '#ffe135', accent: '#6b4a1f',
+    build(g) {
+      // a curved banana standing up in the seat (curve shows from behind), with a face
+      const yellow = std('#ffe135');
+      const body = mesh(new THREE.TorusGeometry(0.5, 0.19, 12, 24, Math.PI * 0.8), yellow, 0.3, 0.58, 0);
+      body.rotation.z = Math.PI * 0.6;
+      g.add(body);
+      g.add(mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.2, 8), std('#6b4a1f'), 0.17, 1.13, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.07, 8, 6), std('#4a3216'), 0.15, 0.08, 0));
+      eyes(g, 0.66, 0.17, 0.07, 0.04);
+      for (const e of g.children.slice(-2)) e.position.x -= 0.12;
+      const smile = mesh(new THREE.TorusGeometry(0.06, 0.014, 6, 12, Math.PI), basic('#3a2a10'), -0.12, 0.56, 0.18);
+      smile.rotation.z = Math.PI; g.add(smile);
+    },
+  },
 ];
 
 // ---- vehicles ----
