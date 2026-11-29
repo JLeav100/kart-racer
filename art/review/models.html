@@ -1,0 +1,298 @@
+<title>Leavitt Lanes 3D Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* Layout: a sticky score strip on top, then one gallery section per category; cards are image-first with two big buttons kids can press. */
+:root {
+  --bg: #f6f3fb; --panel: #ffffff; --ink: #251c33; --muted: #6c6380; --line: #e2dcec;
+  --plum: #4b2f7a; --pumpkin: #f2741c; --go: #1f9d5a; --go-soft: #dff5e8; --redo: #d2453b; --redo-soft: #fbe3e0;
+  --display: "Lilita One", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --body: "Nunito", ui-rounded, system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #17121f; --panel: #221b2e; --ink: #f1ecf8; --muted: #a79dbb; --line: #352b45;
+  --plum: #c6a8ff; --pumpkin: #ff9a4d; --go: #4fd18b; --go-soft: #173826; --redo: #ff7b70; --redo-soft: #3e1d1b; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #17121f; --panel: #221b2e; --ink: #f1ecf8; --muted: #a79dbb; --line: #352b45;
+  --plum: #c6a8ff; --pumpkin: #ff9a4d; --go: #4fd18b; --go-soft: #173826; --redo: #ff7b70; --redo-soft: #3e1d1b; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.45; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { padding-block: 28px 8px; }
+h1 { font-family: var(--display); font-weight: 400; font-size: clamp(30px, 5vw, 44px); line-height: 1.05; margin: 0; color: var(--plum); text-wrap: balance; }
+h1 span { color: var(--pumpkin); }
+.lede { color: var(--muted); max-width: 64ch; margin: 8px 0 0; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.strip { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.strip .wrap { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding-block: 10px; }
+.score { display: flex; gap: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.score b { font-family: var(--display); font-weight: 400; font-size: 20px; margin-right: 4px; }
+.s-go b { color: var(--go); } .s-redo b { color: var(--redo); } .s-wait b { color: var(--pumpkin); }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.filters button { font: 700 13px var(--body); border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.filters button[aria-pressed="true"] { background: var(--plum); color: var(--bg); border-color: var(--plum); }
+.sync { font-size: 12px; color: var(--muted); width: 100%; }
+section.cat { padding-block: 22px 6px; }
+section.cat h2 { font-family: var(--display); font-weight: 400; font-size: 26px; margin: 0 0 4px; color: var(--ink); }
+section.cat .sub { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.card { background: var(--panel); border: 2px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.card.approved { border-color: var(--go); } .card.redo { border-color: var(--redo); }
+.card .img { position: relative; background: #e9e6ee; aspect-ratio: 1 / 1; max-width: 100%; }
+.card .img img { width: 100%; height: 100%; object-fit: contain; display: block; cursor: grab; }
+.spin { position: absolute; right: 10px; bottom: 10px; font: 800 13px var(--body); border: 0; border-radius: 999px; padding: 7px 12px; background: var(--plum); color: var(--bg); cursor: pointer; }
+.spin:focus-visible, .vclose:focus-visible { outline: 3px solid var(--pumpkin); outline-offset: 2px; }
+#viewer { border: 0; padding: 0; background: var(--panel); color: var(--ink); border-radius: 16px; width: min(92vw, 820px); max-width: 92vw; }
+#viewer::backdrop { background: rgba(10, 6, 16, .8); }
+#vcanvas { width: 100%; height: min(66vh, 600px); max-width: 100%; display: block; background: #e9e6ee; touch-action: none; cursor: grab; }
+.vbar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+.vbar h3 { margin: 0; font: 800 17px var(--body); flex: 1; min-width: 0; }
+.vbar span { color: var(--muted); font-size: 13px; }
+.vclose { font: 800 14px var(--body); border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.badge { position: absolute; top: 10px; left: 10px; font: 800 12px var(--body); letter-spacing: .04em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; background: var(--panel); color: var(--muted); }
+.approved .badge { background: var(--go); color: #fff; } .redo .badge { background: var(--redo); color: #fff; }
+.card .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.card h3 { margin: 0; font: 800 17px var(--body); }
+.card p { margin: 0; color: var(--muted); font-size: 14px; }
+.acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+.acts button { font: 800 15px var(--body); padding: 10px; border-radius: 10px; border: 2px solid transparent; cursor: pointer; }
+.b-go { background: var(--go-soft); color: var(--go); } .b-redo { background: var(--redo-soft); color: var(--redo); }
+.approved .b-go { background: var(--go); color: #fff; } .redo .b-redo { background: var(--redo); color: #fff; }
+.acts button:focus-visible, .filters button:focus-visible, textarea:focus-visible { outline: 3px solid var(--pumpkin); outline-offset: 2px; }
+.acts button:disabled { opacity: .5; cursor: not-allowed; }
+textarea { font: 500 14px var(--body); width: 100%; box-sizing: border-box; min-height: 58px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--bg); color: var(--ink); resize: vertical; }
+.round { position: absolute; top: 10px; right: 10px; font: 800 12px var(--body); letter-spacing: .04em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; background: var(--pumpkin); color: #fff; }
+.card p.prev { color: var(--ink); font-size: 13px; font-style: italic; border-left: 3px solid var(--pumpkin); padding-left: 8px; }
+.later { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-top: 14px; }
+.later div { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; font-size: 14px; color: var(--muted); min-width: 0; }
+.later strong { color: var(--ink); display: block; }
+.tag { font: 800 11px var(--body); letter-spacing: .05em; text-transform: uppercase; color: var(--pumpkin); }
+footer { color: var(--muted); font-size: 13px; padding-block: 30px 40px; }
+dialog { border: 0; padding: 0; background: transparent; max-width: min(92vw, 1100px); }
+dialog img { max-width: 100%; max-height: 88vh; border-radius: 12px; display: block; }
+dialog::backdrop { background: rgba(10, 6, 16, .8); }
+[data-hide] { display: none !important; }
+@media (prefers-reduced-motion: no-preference) { .card { transition: border-color .15s; } }
+</style>
+
+<header class="top wrap">
+  <h1>Leavitt Lanes <span>3D Review</span></h1>
+  <p class="lede">The 3D models made from the art you approved. Tap <b>Spin in 3D</b> to turn a model around. Tap <b>Love it</b> or <b>Redo</b> on each one, and write what to change.</p>
+</header>
+<div class="strip"><div class="wrap">
+  <div class="score"><span class="s-go"><b id="n-go">0</b>approved</span><span class="s-redo"><b id="n-redo">0</b>redo</span><span class="s-wait"><b id="n-wait">0</b>to review</span></div>
+  <div class="filters" role="group" aria-label="Show">
+    <button id="f-all" data-f="all" aria-pressed="true">All</button>
+    <button id="f-wait" data-f="wait" aria-pressed="false">To review</button>
+    <button id="f-approved" data-f="approved" aria-pressed="false">Approved</button>
+    <button id="f-redo" data-f="redo" aria-pressed="false">Redo</button>
+  </div>
+  <div class="sync" id="sync">Connecting to saved choices…</div>
+</div></div>
+<main class="wrap" id="main"><p class="lede">Loading the models…</p></main>
+<footer class="wrap">Style for everything: clean, cartoonish 3D look, bright colors, friendly. All designs are original to Leavitt Lanes. Flat pieces (logo, boost pad, oil slick, moon, clock face, wisp, item bubble, swap icon) stay as 2D pictures in the game, so they are not here.</footer>
+<dialog id="viewer"><canvas id="vcanvas" aria-label="3D model viewer"></canvas><div class="vbar"><h3 id="vtitle">Model</h3><span id="vstatus">Drag to spin, scroll or pinch to zoom</span><button class="vclose" id="vclose" type="button">Close</button></div></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const CATS = {
+  characters: ['Racers', 'The ten drivers, plus Batsy the rescue bat.'],
+  vehicles: ['Vehicles', 'Shown in white and teal; in the game each one takes its racer\'s colors.'],
+  items: ['Items and pickups', 'What you grab on the road and what it does.'],
+  ui: ['Logo and screens', 'Title, menus and the bits drawn on top of the race.'],
+  'creakwood-manor': ['Creakwood Manor', 'Everything on the haunted house track, in driving order.'],
+};
+let catalog = [], reviews = {}, db = null, filter = 'all';
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const made = (a) => !!a.model;
+
+function statusOf(id) { const r = reviews[id]; return r && (r.status === 'approved' || r.status === 'redo') ? r.status : 'wait'; }
+
+function render() {
+  const main = $('main'); main.textContent = '';
+  for (const [cat, [title, sub]] of Object.entries(CATS)) {
+    const items = catalog.filter((a) => a.category === cat);
+    if (!items.length) continue;
+    const sec = el('section', 'cat'); sec.id = 'cat-' + cat;
+    sec.append(el('h2', null, title), el('p', 'sub', sub));
+    const shown = items.filter(made);
+    if (shown.length) {
+      const grid = el('div', 'grid');
+      for (const a of shown) grid.append(card(a));
+      sec.append(grid);
+    }
+    const rest = items.filter((a) => !made(a));
+    if (rest.length) {
+      const l = el('div', 'later');
+      for (const a of rest) {
+        const d = el('div');
+        d.append(el('span', 'tag', a.status === 'code' ? 'Made in the game' : 'Later'), el('strong', null, a.name), document.createTextNode(a.what));
+        l.append(d);
+      }
+      sec.append(l);
+    }
+    main.append(sec);
+  }
+  applyFilter(); counts();
+}
+
+function card(a) {
+  const c = el('article', 'card'); c.dataset.id = a.id;
+  const box = el('div', 'img');
+  const img = el('img'); img.loading = 'lazy'; img.alt = '3D model of ' + a.name;
+  img.src = 'models/' + a.category + '/' + a.id + '.png';
+  img.addEventListener('click', () => openViewer(a));
+  box.append(img, el('span', 'badge', 'To review'));
+  const spin = el('button', 'spin', 'Spin in 3D'); spin.type = 'button';
+  spin.addEventListener('click', () => openViewer(a)); box.append(spin);
+  const body = el('div', 'body');
+  const note = el('textarea'); note.id = 'note-' + a.id; note.placeholder = 'What should change? (optional)';
+  note.setAttribute('aria-label', 'Notes for ' + a.name);
+  note.addEventListener('change', () => save(a.id, statusOf(a.id) === 'wait' ? 'redo' : statusOf(a.id), note.value));
+  const acts = el('div', 'acts');
+  const go = el('button', 'b-go', 'Love it'); go.type = 'button';
+  const redo = el('button', 'b-redo', 'Redo'); redo.type = 'button';
+  go.addEventListener('click', () => save(a.id, statusOf(a.id) === 'approved' ? 'wait' : 'approved', note.value));
+  redo.addEventListener('click', () => { save(a.id, statusOf(a.id) === 'redo' ? 'wait' : 'redo', note.value); if (statusOf(a.id) !== 'redo') note.focus(); });
+  acts.append(go, redo);
+  body.append(el('h3', null, a.name), el('p', null, a.what), el('p', 'prev'), note, acts);
+  c.append(box, body);
+  paint(c, a.id);
+  return c;
+}
+
+function paint(c, id) {
+  const s = statusOf(id);
+  c.classList.toggle('approved', s === 'approved'); c.classList.toggle('redo', s === 'redo');
+  c.querySelector('.badge').textContent = s === 'approved' ? 'Approved' : s === 'redo' ? 'Redo' : 'To review';
+  const prev = c.querySelector('.prev'); const ln = reviews[id] && reviews[id].lastNote;
+  prev.textContent = ln ? 'Your last note: “' + ln + '”' : ''; prev.hidden = !ln;
+  const note = c.querySelector('textarea');
+  if (document.activeElement !== note) note.value = (reviews[id] && reviews[id].note) || '';
+  c.querySelectorAll('.acts button').forEach((b) => { b.disabled = !db; });
+}
+
+function counts() {
+  const ids = catalog.filter(made).map((a) => a.id);
+  const n = { approved: 0, redo: 0, wait: 0 };
+  ids.forEach((id) => n[statusOf(id)]++);
+  $('n-go').textContent = n.approved; $('n-redo').textContent = n.redo; $('n-wait').textContent = n.wait;
+}
+
+function applyFilter() {
+  document.querySelectorAll('.card').forEach((c) => {
+    const s = statusOf(c.dataset.id);
+    if (filter === 'all' || filter === s) c.removeAttribute('data-hide'); else c.setAttribute('data-hide', '');
+  });
+  document.querySelectorAll('.later').forEach((l) => { if (filter === 'all') l.removeAttribute('data-hide'); else l.setAttribute('data-hide', ''); });
+}
+
+document.querySelectorAll('.filters button').forEach((b) => b.addEventListener('click', () => {
+  filter = b.dataset.f;
+  document.querySelectorAll('.filters button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  applyFilter();
+}));
+$('vclose').addEventListener('click', () => $('viewer').close());
+
+// ---- one shared 3D viewer: geometry from <id>.mesh.json, texture from <id>.tex.jpg ----
+let V = null;
+function b64(s, T) { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); }
+function setupViewer() {
+  if (V || !window.THREE) return V;
+  const canvas = $('vcanvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color('#e9e6ee');
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8299, 1.1));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.position.set(3, 5, 4); scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(35, 4 / 3, 0.01, 100);
+  const pivot = new THREE.Group(); scene.add(pivot);
+  V = { renderer, scene, camera, pivot, yaw: 0.6, pitch: 0.15, dist: 3, auto: true, mesh: null, cache: {} };
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; V.auto = false; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => { if (!drag) return; V.yaw += (e.clientX - drag.x) * 0.01; V.pitch = Math.max(-1.2, Math.min(1.2, V.pitch + (e.clientY - drag.y) * 0.01)); drag = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('pointerup', () => { drag = null; });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); V.dist = Math.max(1.2, Math.min(8, V.dist * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: false });
+  const loop = () => {
+    if ($('viewer').open) {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (canvas.width !== Math.round(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+      if (V.auto && !matchMedia('(prefers-reduced-motion: reduce)').matches) V.yaw += 0.006;
+      camera.position.set(Math.sin(V.yaw) * Math.cos(V.pitch) * V.dist, Math.sin(V.pitch) * V.dist, Math.cos(V.yaw) * Math.cos(V.pitch) * V.dist);
+      camera.lookAt(0, 0, 0); renderer.render(scene, camera);
+    }
+    requestAnimationFrame(loop);
+  };
+  loop();
+  return V;
+}
+async function openViewer(a) {
+  $('vtitle').textContent = a.name; $('vstatus').textContent = 'Loading…';
+  $('viewer').showModal();
+  const v = setupViewer();
+  if (!v) { $('vstatus').textContent = 'The 3D viewer did not load. Reload the page to try again.'; return; }
+  if (v.mesh) { v.pivot.remove(v.mesh); v.mesh = null; }
+  v.yaw = 0.6; v.pitch = 0.15; v.dist = 3.7; v.auto = true;
+  try {
+    const base = 'models/' + a.category + '/' + a.id;
+    let m = v.cache[a.id];
+    if (!m) {
+      const d = await fetch(base + '.mesh.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(b64(d.pos, Float32Array), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(b64(d.nor, Float32Array), 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(b64(d.uv, Float32Array), 2));
+      g.setIndex(new THREE.BufferAttribute(b64(d.idx, Uint32Array), 1));
+      g.computeBoundingBox(); const bb = g.boundingBox, c = new THREE.Vector3(), sz = new THREE.Vector3();
+      bb.getCenter(c); bb.getSize(sz); g.translate(-c.x, -c.y, -c.z);
+      const k = 2 / Math.max(sz.x, sz.y, sz.z); g.scale(k, k, k);
+      const tex = await new THREE.TextureLoader().loadAsync(base + '.tex.jpg');
+      tex.flipY = false; tex.encoding = THREE.sRGBEncoding;
+      m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, metalness: 0 }));
+      v.cache[a.id] = m;
+    }
+    if ($('vtitle').textContent !== a.name) return;
+    v.mesh = m; v.pivot.add(m);
+    $('vstatus').textContent = 'Drag to spin, scroll to zoom';
+  } catch (err) {
+    $('vstatus').textContent = 'This model did not load. Close and try again.';
+  }
+}
+
+const pending = {};
+async function save(id, status, note) {
+  if (!db) return;
+  const prev = reviews[id];
+  reviews[id] = { status, note: note || '', at: new Date().toISOString() };
+  if (prev && prev.lastNote) reviews[id].lastNote = prev.lastNote;
+  const c = document.querySelector('.card[data-id="' + CSS.escape(id) + '"]'); if (c) paint(c, id);
+  counts(); applyFilter();
+  if (pending[id]) await pending[id];
+  pending[id] = db.collection('models').doc(id).set(reviews[id]).then(() => {
+    $('sync').textContent = 'Saved. Claude can see your choices.';
+  }).catch((e) => {
+    reviews[id] = prev; if (c) paint(c, id); counts();
+    $('sync').textContent = e && e.code === 'not_granted' ? 'You can look, but only the owner can approve.' : 'That choice did not save. Try again.';
+  });
+}
+
+fetch('models.json').then((r) => r.json()).then((c) => { catalog = c; render(); })
+  .catch(() => { $('main').textContent = 'The art list did not load. Reload the page to try again.'; });
+
+(async () => {
+  const timer = setTimeout(() => { $('sync').textContent = 'Saved choices are taking a while to load. You can still look.'; }, 10000);
+  db = window.claude ? await window.claude.use('db') : null;
+  if (!db) { clearTimeout(timer); $('sync').textContent = 'Open this page signed in to claude.ai to approve art.'; return; }
+  db.collection('models').onSnapshot((snap) => {
+    clearTimeout(timer);
+    reviews = {}; snap.docs.forEach((d) => { if (d.exists) reviews[d.id] = d.data(); });
+    document.querySelectorAll('.card').forEach((c) => paint(c, c.dataset.id));
+    counts(); applyFilter();
+    $('sync').textContent = 'Choices save as you tap. Claude can see them.';
+  }, () => { clearTimeout(timer); $('sync').textContent = 'Saved choices did not load. Reload the page to try again.'; });
+})();
+</script>

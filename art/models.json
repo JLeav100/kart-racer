@@ -1,0 +1,362 @@
+[
+ {
+  "category": "characters",
+  "id": "robot",
+  "name": "Robot",
+  "what": "Racer. Friendly silver-blue robot.",
+  "prompt": "Original cartoon robot racer character for a family kart racing game: friendly rounded silver-blue robot with a yellow antenna ball, big glowing amber eyes on a dark visor, small gear emblem on the chest, short stubby arms and legs, full body standing pose. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "characters",
+  "id": "alien",
+  "name": "Alien",
+  "what": "Racer. Little green alien.",
+  "prompt": "Original cartoon alien racer character for a family kart racing game: small round lime-green alien with three big glossy black eyes, two wobbly antennae with purple tips, wearing a purple space suit with a silver belt, cheerful grin, full body standing pose. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "characters",
+  "id": "ghost",
+  "name": "Ghost",
+  "what": "Racer. Cute floaty ghost.",
+  "prompt": "A cool ghost racer character for a kart racing game: sleek translucent pale-blue ghost with a sharp confident smirk, glowing cyan eyes, a long wispy flowing tail, wearing aviator racing goggles and a long tattered dark scarf blowing back. Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, sleek athletic proportions (not chubby, not baby-faced), clean sculpted shapes, dramatic studio lighting with a strong rim light, rich colors, still kid-appropriate. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "characters",
+  "id": "cowboy",
+  "name": "Cowboy",
+  "what": "Racer. Cheerful cowboy.",
+  "prompt": "A cool cowboy racer character for a kart racing game: tall lean rugged young cowboy with a dark wide-brim hat tipped low, a confident half smile, black bandana around his neck, worn brown leather duster coat, gold star badge, spurred boots, thumbs hooked in his belt, full body standing pose. Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, sleek athletic proportions (not chubby, not baby-faced), clean sculpted shapes, dramatic studio lighting with a strong rim light, rich colors, still kid-appropriate. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "characters",
+  "id": "cowgirl",
+  "name": "Cowgirl",
+  "what": "Racer. Cowgirl in pink and white.",
+  "prompt": "A cool cowgirl racer character for a kart racing game: tall athletic cowgirl with a red hat, long auburn braid, a sly confident grin, fringed brown suede jacket over a black top, red bandana, dark jeans and tall red boots with silver stars, hand on hip, full body standing pose. Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, sleek athletic proportions (not chubby, not baby-faced), clean sculpted shapes, dramatic studio lighting with a strong rim light, rich colors, still kid-appropriate. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "characters",
+  "id": "frankie",
+  "name": "Frankie",
+  "what": "Racer. Our own friendly patchwork monster (not the classic movie look).",
+  "prompt": "A grumpy patchwork monster racer character for a kart racing game, our own design: big hulking monster with grey-green skin, heavy brow and big square jaw, a grumpy scowl but lovable eyes, visible stitched seams across his forehead and hands, shaggy black hair, small copper electrodes on his temples, a too-tight dark wool jacket with short sleeves, heavy black boots, full body standing pose. Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, sleek athletic proportions (not chubby, not baby-faced), clean sculpted shapes, dramatic studio lighting with a strong rim light, rich colors, still kid-appropriate. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "characters",
+  "id": "bride",
+  "name": "Bride",
+  "what": "Racer. Frankie's patchwork bride, our own design.",
+  "prompt": "A monster bride racer character for a kart racing game, our own design: tall slender patchwork monster lady with pale blue-grey skin and neat stitched seams on her arms and cheek, tall wild hair piled up high in a messy bun with one lavender streak, dark lips, a raised eyebrow, a tattered white wedding gown with a torn veil, still lovable, full body standing pose. Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, sleek athletic proportions (not chubby, not baby-faced), clean sculpted shapes, dramatic studio lighting with a strong rim light, rich colors, still kid-appropriate. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "characters",
+  "id": "angel-girl",
+  "name": "Angel (girl)",
+  "what": "Racer. Angel, girl option.",
+  "prompt": "A cool angel girl racer character for a kart racing game: slim teenage angel girl with large white feathered wings spread wide, a glowing golden halo, long golden hair blowing back, confident smile, white and gold sporty racing jacket, white sneakers, full body standing pose. Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, sleek athletic proportions (not chubby, not baby-faced), clean sculpted shapes, dramatic studio lighting with a strong rim light, rich colors, still kid-appropriate. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "characters",
+  "id": "angel-boy",
+  "name": "Angel (boy)",
+  "what": "Racer. Angel, boy option.",
+  "prompt": "A cool angel boy racer character for a kart racing game: slim teenage angel boy with large white feathered wings spread wide, a glowing golden halo, messy light brown hair, confident grin, white and gold sporty racing jacket, white sneakers, full body standing pose. Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, sleek athletic proportions (not chubby, not baby-faced), clean sculpted shapes, dramatic studio lighting with a strong rim light, rich colors, still kid-appropriate. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "characters",
+  "id": "chicken",
+  "name": "Chicken",
+  "what": "Racer. Plucky white chicken.",
+  "prompt": "Original cartoon chicken racer character for a family kart racing game: plucky round white chicken with a bright red comb, orange beak and feet, big determined eyes, wearing a tiny red racing scarf, full body standing pose. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "characters",
+  "id": "banana",
+  "name": "Banana",
+  "what": "Racer. A banana with a face.",
+  "prompt": "A cool banana racer character for a kart racing game: a standing ripe yellow banana with a confident sly face and narrowed eyes, thin black arms and black legs, white cartoon gloves, black sneakers, brown stem on top, full body. Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, sleek athletic proportions (not chubby, not baby-faced), clean sculpted shapes, dramatic studio lighting with a strong rim light, rich colors, still kid-appropriate. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "characters",
+  "id": "batsy",
+  "name": "Batsy (rescue bat)",
+  "what": "Helper. Carries you back to the road when you fall off.",
+  "prompt": "A creepy rescue bat creature for a kart racing game: dark purple-black bat with big leathery ragged wings spread wide, glowing yellow eyes, pointed ears, sharp little fangs, a sly grin, flying pose. Creepy but kid-appropriate. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "vehicles",
+  "id": "kart",
+  "name": "Go-Kart",
+  "what": "Vehicle. Balanced. Body gets each racer's color in the game.",
+  "prompt": "Original cartoon go-kart vehicle for a family kart racing game, no driver: small open-wheel kart with chunky rounded white body panels and teal accent stripes, big soft tires, a padded empty seat, small rear spoiler, twin exhaust pipes, front bumper. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "vehicles",
+  "id": "bike",
+  "name": "Motorcycle",
+  "what": "Vehicle. Fast turning, lighter.",
+  "prompt": "Original cartoon motorcycle for a family kart racing game, no rider: chunky rounded sport motorbike with white body panels and teal accent stripes, fat tires, round headlight, small windscreen, empty seat. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "vehicles",
+  "id": "saucer",
+  "name": "Alien Ship",
+  "what": "Vehicle. Hovers, handles differently.",
+  "prompt": "Original cartoon alien hover ship vehicle for a family kart racing game, no pilot: small round flying saucer with a glass bubble cockpit that is open and empty, white and teal rim with glowing lime-green lights, three short landing fins, hovering slightly. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "items",
+  "id": "rocket",
+  "name": "Rocket Boost",
+  "what": "Item: a short burst of speed.",
+  "prompt": "Power-up item for a kart racing game: a sleek red and white cartoon rocket seen from the side, pointing up and to the right, with three fins at its tail and a bright orange-yellow flame shooting straight out of the nozzle at the bottom of its tail. Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, sleek athletic proportions (not chubby, not baby-faced), clean sculpted shapes, dramatic studio lighting with a strong rim light, rich colors, still kid-appropriate. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "items",
+  "id": "shield",
+  "name": "Bubble Shield",
+  "what": "Item: you can't be slowed for a few seconds.",
+  "prompt": "Power-up item for a kart racing game: a glowing golden hexagon energy shield, a curved honeycomb force field panel with bright gold edges and a shining star emblem in the center, crackling with light. Not a bubble. Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, sleek athletic proportions (not chubby, not baby-faced), clean sculpted shapes, dramatic studio lighting with a strong rim light, rich colors, still kid-appropriate. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "items",
+  "id": "trex",
+  "name": "T-Rex Stomp",
+  "what": "Item: a T-rex runs up and stomps the race leader.",
+  "prompt": "A Tyrannosaurus rex for a kart racing game: a realistic-looking but stylized T-rex with natural dinosaur proportions, dark green and brown scaly skin, powerful legs mid-stomp, huge jaws open in a roar, small arms, long heavy tail, full body. Not cute. Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, sleek athletic proportions (not chubby, not baby-faced), clean sculpted shapes, dramatic studio lighting with a strong rim light, rich colors, still kid-appropriate. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "items",
+  "id": "lasso",
+  "name": "Lasso",
+  "what": "Item: rope the racer ahead and yank them back behind you.",
+  "prompt": "Original power-up item for a family kart racing game: a coiled cowboy lasso rope, tan braided rope with a big open loop, a little gold buckle, motion swoosh lines. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "manor",
+  "name": "Creakwood Manor (outside)",
+  "what": "The big house on the hill. The road drives in through its mouth-shaped front door.",
+  "prompt": "Original spooky but cute cartoon haunted mansion for a family racing game: crooked purple-grey wooden manor with pointy roofs, a tall clock tower, glowing yellow windows, the big front door shaped like a grinning mouth with wooden teeth and two round attic windows as eyes, twilight purple sky. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "16:9",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "start-arch",
+  "name": "Start / finish arch",
+  "what": "Over the start line, with the logo.",
+  "prompt": "Original start and finish arch for a family kart racing game on a haunted track: a wide arch made of twisted dark wood and stone pillars topped with carved pumpkins, glowing lanterns hanging from it, a checkered banner across the top with no text. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "16:9",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "jack-o-lantern",
+  "name": "Hopping Jack-o'-Lantern",
+  "what": "Hazard in the Pumpkin Patch. Bounces; bumps you sideways.",
+  "prompt": "Original cartoon jack-o'-lantern hazard for a family racing game: big round orange pumpkin with a cheeky carved grin and glowing yellow eyes, a curly green vine stem, mid-hop with a little bounce squash. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "pumpkin-patch",
+  "name": "Pumpkins and hay bales",
+  "what": "Scenery on the Pumpkin Patch hills.",
+  "prompt": "Original cartoon scenery props for a family racing game: a small group of assorted little orange pumpkins of different sizes next to two square golden hay bales. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "armchair",
+  "name": "Musical Armchair",
+  "what": "Hazard in the ballroom. Scoots around in circles.",
+  "prompt": "A haunted armchair for a haunted house track in a kart racing game: tall tattered dark red velvet wingback armchair with torn fabric and stuffing poking out, claw-shaped wooden feet, two glowing green eyes in the shadows of the backrest, a few cobwebs. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "chandelier",
+  "name": "Chandelier",
+  "what": "Swings over the ballroom.",
+  "prompt": "A Victorian chandelier for a haunted house track in a kart racing game: ornate tarnished black iron and bronze Victorian chandelier with curling arms, dripping white candles with flickering flames, draped in thick cobwebs with a small spider, hanging from a heavy chain. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "portrait",
+  "name": "Portrait with following eyes",
+  "what": "Lines the Peekaboo Gallery. The eyes follow you.",
+  "prompt": "A haunted portrait for a haunted house track in a kart racing game: an old cracked gold frame holding a dark, gloomy painting of a stern pale old nobleman with hollow shadowy eyes that glow faintly, dusty and cobwebbed. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "3:4",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "peekaboo-ghost",
+  "name": "Peekaboo Ghost",
+  "what": "Pops out of the gallery walls.",
+  "prompt": "A spooky ghost for a haunted house track in a kart racing game: tall wispy tattered grey-white sheet ghost reaching forward with long thin arms, dark hollow eyes and a wide open dark mouth wailing \"boo\", faint green glow, ragged trailing edges. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "cuckoo",
+  "name": "Ghost Cuckoo",
+  "what": "Shoots out of the tower and yells \"cuck-BOO!\".",
+  "prompt": "A ghost cuckoo for a haunted house track in a kart racing game: a skeletal ghostly cuckoo bird made of glowing green mist with a sharp cracked beak wide open shrieking, hollow glowing eyes, bursting out of a broken little clock door on a rusty spring. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "attic-props",
+  "name": "Attic props",
+  "what": "The Rocking Attic: old trunks, a rocking chair, bare light bulbs.",
+  "prompt": "Original cartoon attic props set for a family racing game: an old wooden steamer trunk with brass corners, a creaky rocking chair, and two hanging bare light bulbs glowing warm, a few cobwebs, arranged together. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "chimney",
+  "name": "Chimney with smoke",
+  "what": "On the roof ridge before the Big Leap.",
+  "prompt": "A haunted chimney for a haunted house track in a kart racing game: a tall crooked crumbling black brick chimney leaning to one side, cracks with a faint green glow inside, thick swirling dark smoke curling out like reaching ghostly hands. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "3:4",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "popping-grave",
+  "name": "Popping Gravestone",
+  "what": "Hazard: pops up out of the road.",
+  "prompt": "A haunted gravestone for a kart racing game: a cracked crooked old grey tombstone bursting up out of the ground, dirt and pebbles flying, eerie green light shining from the cracks, moss and a little ivy. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "gravestones",
+  "name": "Graveyard props",
+  "what": "Gravestone \"spectators\" and the iron fence.",
+  "prompt": "Graveyard props for a haunted house track in a kart racing game: three old crooked cracked tombstones of different shapes with moss, one with a stone cross, and a section of rusty black iron fence with sharp spikes, low green fog. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "spooky-tree",
+  "name": "Spooky tree",
+  "what": "Hundreds line the track.",
+  "prompt": "A haunted tree for a haunted house track in a kart racing game: a twisted dead black tree with long gnarled claw-like branches, no leaves, a hollow in the trunk shaped like a frowning face with faint glowing eyes. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "3:4",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "lantern-post",
+  "name": "Lantern post",
+  "what": "Lines the outdoor road.",
+  "prompt": "Cute cartoon street lamp prop for a family video game: a tall dark iron lamp post with a curly swirl top, its lamp is a small glowing orange pumpkin with a smiling carved face. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "3:4",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "mausoleum",
+  "name": "Mausoleum",
+  "what": "Stone tomb on an island in the bog (future secret shortcut).",
+  "prompt": "Original cartoon mausoleum for a family racing game: a small grey stone tomb with columns, a pointy roof, a glowing green doorway, on a little grassy island with reeds and murky green water. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "1:1",
+  "model": true
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "ghost-crowd",
+  "name": "Ghost crowd",
+  "what": "Ghost fans cheering in the grandstand.",
+  "prompt": "Original cartoon ghost fans for a family racing game: a small crowd of five cute white ghosts cheering, waving tiny pennant flags, sitting on a dark wooden grandstand bench. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
+  "status": "batch1",
+  "aspect": "16:9",
+  "model": true
+ }
+]
