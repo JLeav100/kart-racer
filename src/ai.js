@@ -52,9 +52,32 @@ function lookAhead(kart, track, base, perSpeed) {
   return nearBand ? 5 + v * 0.22 : base + v * perSpeed;
 }
 
+// Steer around oil slicks dropped on the road. Computer racers only notice
+// some of them (otherwise the oil would never catch them); the driving helper
+// always dodges, to be kind to the youngest players.
+function dodgeOil(kart, track, lateral, always) {
+  const slicks = track.slicks;
+  if (!slicks || !slicks.length) return lateral;
+  const L = track.length;
+  for (const s of slicks) {
+    if (!always && ((s.id * 7 + Math.floor(kart.aiPhase * 10)) % 10) >= 6) continue;
+    let d = (s.dist - kart.trackDist) % L;
+    if (d < 0) d += L;
+    if (d < 2 || d > 24 || Math.abs(s.y - kart.groundY) > 3) continue;
+    if (Math.abs(lateral - s.lat) < 3.2) {
+      const hw = track.halfWidthAt(track.idx(s.dist)) - 1.5;
+      let side = lateral >= s.lat ? 1 : -1;
+      if (Math.abs(s.lat + side * 3.4) > hw) side = -side;
+      lateral = clamp(s.lat + side * 3.4, -hw, hw);
+    }
+  }
+  return lateral;
+}
+
 export function cpuControl(kart, track, time) {
   const look = lookAhead(kart, track, 7, 0.45);
-  const lane = laneLimit(track, kart, kart.aiLane + Math.sin(time * 0.35 + kart.aiPhase) * 2.5, look);
+  const want = dodgeOil(kart, track, kart.aiLane + Math.sin(time * 0.35 + kart.aiPhase) * 2.5, false);
+  const lane = laneLimit(track, kart, want, look);
   const steer = steerToward(kart, track, lane, look);
   const safe = safeSpeed(kart, track);
   const noBrake = track.noBrake(kart.trackDist);
@@ -63,12 +86,8 @@ export function cpuControl(kart, track, time) {
     gas: kart.speed < safe || noBrake ? 1 : 0,
     brake: kart.speed > safe + 5 && !noBrake ? 1 : 0,
     drift: false,
-    item: false,
+    item: false, // decided by the item system (ItemSystem.cpuWants)
   };
-  if (kart.item) {
-    kart.aiItemTimer = (kart.aiItemTimer ?? 1 + Math.random() * 3) - 1 / 120;
-    if (kart.aiItemTimer <= 0) { ctl.item = true; kart.aiItemTimer = undefined; }
-  }
   return ctl;
 }
 
@@ -79,6 +98,7 @@ export function assistControl(kart, track, raw) {
   const look = lookAhead(kart, track, 6, 0.4);
   const hw = track.halfWidthAt(kart.trackIndex + Math.round(look));
   let target = clamp(kart.trackLateral + raw.steer * 6, -hw * 0.7, hw * 0.7);
+  target = dodgeOil(kart, track, target, true);
   target = laneLimit(track, kart, target, look);
   const steer = steerToward(kart, track, target, look);
   const safe = safeSpeed(kart, track);

@@ -42,5 +42,11 @@ export class Sfx {
   lap() { [523, 659, 784].forEach((f, i) => setTimeout(() => this.tone(f, 0.15, 'triangle', 0.25), i * 110)); }
   finish() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, 'triangle', 0.3), i * 140)); }
   select() { this.tone(600, 0.05, 'triangle', 0.15); }
+  slip() { this.tone(900, 0.5, 'sine', 0.2, -700); }
+  stomp() { this.tone(70, 0.5, 'square', 0.35, -30); setTimeout(() => this.tone(55, 0.4, 'sawtooth', 0.25, -20), 90); }
+  roar() { this.tone(140, 0.6, 'sawtooth', 0.22, -80); }
+  lasso() { this.tone(300, 0.3, 'triangle', 0.18, 500); }
+  swap() { [880, 660, 990].forEach((f, i) => setTimeout(() => this.tone(f, 0.1, 'triangle', 0.2), i * 60)); }
+  shield() { this.tone(500, 0.3, 'sine', 0.2, 300); }
   join() { this.tone(400, 0.1, 'triangle', 0.2, 400); }
 }

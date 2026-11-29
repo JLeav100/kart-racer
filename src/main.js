@@ -7,7 +7,8 @@ import { TRACKS } from './tracks/index.js';
 import { CHARACTERS, VEHICLES, PLAYER_COLORS } from './roster.js';
 import { Kart } from './kart.js';
 import { cpuControl, assistControl } from './ai.js';
-import { BoostPads, ItemBoxes, ITEMS, useItem } from './items.js';
+import { BoostPads, ItemBoxes, ItemSystem, ITEMS } from './items.js';
+import { MiniMap } from './minimap.js';
 import { Sfx } from './audio.js';
 import { TrackRuntime } from './trackfx.js';
 
@@ -67,6 +68,8 @@ class Game {
     this.scene = buildTrackScene(this.track);
     this.pads = new BoostPads(this.scene, this.track);
     this.boxes = new ItemBoxes(this.scene, this.track);
+    this.items = new ItemSystem(this.scene, this.track);
+    this.minimap = new MiniMap(this.track);
     this.fx = new TrackRuntime(this.scene, this.track);
 
     this.slots = [null, null, null, null];
@@ -294,6 +297,9 @@ class Game {
     this.paused = false;
     for (const b of this.boxes.boxes) { b.respawn = 0; b.mesh.visible = true; }
     this.fx.reset();
+    this.items.reset();
+    this.order = [...this.karts].sort((a, b) => b.progress - a.progress);
+    this.order.forEach((k, i) => { k.place = i + 1; });
     this.renderer.setPixelRatio(this.humans.length > 2 ? 1 : Math.min(devicePixelRatio, 1.5));
     this.renderer.setSize(innerWidth, innerHeight);
     this.buildHud();
@@ -317,13 +323,15 @@ class Game {
       el.style.setProperty('--pc', PLAYER_COLORS[k.playerIndex]);
       el.innerHTML = `
         <div class="tl"><div class="ptag">P${k.playerIndex + 1}</div><div class="lap"></div>${k.assist ? '<div class="helper">Helper on</div>' : ''}</div>
-        <div class="itembox"><div class="itemicon"></div></div>
+        <div class="itembox"><div class="itemicon"></div><div class="itemname"></div></div>
+        <canvas class="minimap"></canvas>
         <div class="place"></div>
         <div class="center"></div>
         <div class="drift"></div>`;
       hud.appendChild(el);
       return {
-        el, lap: el.querySelector('.lap'), item: el.querySelector('.itemicon'), place: el.querySelector('.place'),
+        el, lap: el.querySelector('.lap'), item: el.querySelector('.itemicon'), itemName: el.querySelector('.itemname'),
+        itemBox: el.querySelector('.itembox'), map: el.querySelector('.minimap'), place: el.querySelector('.place'),
         center: el.querySelector('.center'), drift: el.querySelector('.drift'), msg: '', msgTime: 0,
       };
     });
@@ -342,7 +350,7 @@ class Game {
     const place = (el, v) => {
       Object.assign(el.style, { left: v.x + 'px', top: v.y + 'px', width: v.w + 'px', height: v.h + 'px', fontSize: Math.max(12, v.h * 0.045) + 'px' });
     };
-    this.hudEls.forEach((h, i) => place(h.el, vps[i]));
+    this.hudEls.forEach((h, i) => { place(h.el, vps[i]); this.minimap.layout(h.map, vps[i]); });
     if (this.overviewEl) place(this.overviewEl, vps[3]);
   }
 
@@ -376,15 +384,18 @@ class Game {
           k.speedScale = k.baseScale * (ahead > 50 ? 0.9 : ahead < -80 ? 1.07 : 1);
         }
       }
-      if (canDrive && ctl.item && !k.itemPrev && k.item) useItem(k, this);
+      if (canDrive && k.item && !k.finished) {
+        if (k.isHuman ? (ctl.item && !k.itemPrev) : this.items.cpuWants(k, this)) this.items.use(k, this);
+      }
       k.itemPrev = ctl.item;
       k.update(dt, track, ctl, canDrive);
       this.pads.check(k);
     }
 
     this.fx.step(dt, this.raceTime, this.karts);
+    this.items.step(dt, this);
     this.collideKarts();
-    this.boxes.update(dt, this.raceTime, this.karts, (k) => { if (k.isHuman) this.sfx.pickup(); });
+    this.boxes.update(dt, this.raceTime, this.karts, (k) => this.items.roll(k, this), (k) => { if (k.isHuman) this.sfx.pickup(); });
 
     for (const k of this.karts) {
       if (k.finished) continue;
@@ -422,6 +433,18 @@ class Game {
       this.endTimer += dt;
       if (this.endTimer > 3 && this.state === 'race') this.showResults();
     }
+  }
+
+  // After an item moves a kart backwards, bring its lap count back down.
+  fixLap(k) {
+    const lap = Math.max(1, Math.floor(k.progress / this.track.length) + 1);
+    if (lap < k.lap) k.lap = lap;
+  }
+
+  // Jump a player's camera straight to their kart after a Swap or Lasso.
+  snapCam(k) {
+    const i = this.humans.indexOf(k);
+    if (i >= 0 && this.cams[i]) this.cams[i].ready = false;
   }
 
   collideKarts() {
@@ -468,6 +491,16 @@ class Game {
           else if (e === 'launch') { this.sfx.boost(); this.input.rumble(k.deviceId, 0.3, 0.6, 200); }
           else if (e === 'wisp') { this.sfx.spark(1); }
           else if (e === 'rescue') { this.sfx.bonk(); this.flash(k, 'Batsy to the rescue!', 1.6); }
+          else if (e === 'slip') { this.sfx.slip(); this.flash(k, 'Oil slick!', 1.4); this.input.rumble(k.deviceId, 0.7, 0.5, 400); }
+          else if (e === 'stomp') { this.sfx.stomp(); this.flash(k, 'STOMP!', 1.6); this.input.rumble(k.deviceId, 1, 1, 500); }
+          else if (e === 'lassoed') { this.sfx.lasso(); this.flash(k, 'Lassoed!', 1.4); this.input.rumble(k.deviceId, 0.6, 0.6, 300); }
+          else if (e === 'lasso') { this.sfx.lasso(); }
+          else if (e === 'swap') { this.sfx.swap(); this.flash(k, 'Swap!', 1.2); }
+          else if (e === 'swapped') { this.sfx.swap(); this.flash(k, 'Swapped!', 1.4); }
+          else if (e === 'blocked') { this.sfx.shield(); this.flash(k, 'Shield saved you!', 1.4); }
+          else if (e === 'shield') { this.sfx.shield(); }
+          else if (e === 'roar') { this.sfx.roar(); }
+          else if (e.startsWith('msg:')) { this.flash(k, e.slice(4), 1.3); }
           else if (e.startsWith('spark')) { this.sfx.spark(+e.slice(5)); this.input.rumble(k.deviceId, 0.1, 0.4, 60); }
         }
       }
@@ -483,6 +516,11 @@ class Game {
       this.setHtml(h.lap, lapText);
       this.setHtml(h.place, `${k.place}<span class="suf">${ordinal(k.place).replace(/^\d+/, '')}</span>`);
       this.setHtml(h.item, k.item ? ITEMS[k.item].icon : '');
+      this.setHtml(h.itemName, k.item ? ITEMS[k.item].name : '');
+      // the Lasso looks faded until the racer ahead is close enough to rope
+      h.itemBox.classList.toggle('far', k.item === 'lasso' && !this.items.lassoTarget(k, this));
+      const rex = this.items.rex;
+      const rexComing = rex && rex.phase === 'run' && rex.target === k && rex.owner !== k;
       h.msgTime -= dt;
       let center = '';
       if (this.raceTime < 0) {
@@ -496,8 +534,11 @@ class Game {
         center = '<span class="warn">Turn around!</span>';
       } else if (h.msgTime > 0) {
         center = `<span class="msg">${h.msg}</span>`;
+      } else if (rexComing) {
+        center = '<span class="warn">🦖 T-rex is coming!</span>';
       }
       this.setHtml(h.center, center);
+      this.minimap.draw(h.map, k, this.karts, this.items);
       const tier = k.driftTier;
       this.setHtml(h.drift, k.drifting ? `<span class="t${tier}">${'✦'.repeat(Math.max(1, tier))}</span>` : '');
     });
@@ -584,6 +625,7 @@ class Game {
         for (const k of this.karts) k.syncModel(dt, this.time);
         this.cams.forEach((c, i) => c.update(this.humans[i], dt));
         this.fx.animate(dt, this.time, this.raceTime, this.humans, this.karts);
+        this.items.animate(dt, this.time);
       }
       this.handleEvents();
       this.updateHud(dt);

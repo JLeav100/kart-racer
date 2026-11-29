@@ -66,3 +66,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #120a1e; col
 #results td.time { font-variant-numeric: tabular-nums; opacity: .85; }
 .who { padding: 0 .45em; border-radius: .4em; font-family: 'Lilita One', sans-serif; font-weight: normal; }
 .who.cpu { background: #555; }
+
+/* mini map (bottom-left of each player's screen) */
+.minimap { position: absolute; left: .6em; bottom: .6em; display: block; }
+.itemname { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: .2em; white-space: nowrap; font-size: .7em; font-weight: 800; }
+.itembox.far .itemicon { opacity: .35; filter: grayscale(1); }
