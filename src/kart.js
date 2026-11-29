@@ -40,7 +40,7 @@ export class Kart {
     this.heading = 0; this.speed = 0; this.lat = 0;
     this.vx = 0; this.vz = 0;
     this.drifting = false; this.driftDir = 0; this.driftTime = 0; this.driftHeldPrev = false;
-    this.boostTime = 0; this.shieldTime = 0; this.stunTime = 0;
+    this.boostTime = 0; this.shieldTime = 0; this.stunTime = 0; this.spinTime = 0; this.squashTime = 0;
     this.item = null;
     this.trackIndex = -1; this.trackDist = 0; this.trackLateral = 0;
     this.progress = 0; this.lap = 0; this.finished = false; this.finishTime = 0; this.place = 1;
@@ -57,6 +57,21 @@ export class Kart {
     this.trackIndex = pr.index; this.trackDist = pr.dist; this.trackLateral = pr.lateral;
     this.groundY = p.y; this.groundOk = true;
     this.progress = dist; // negative: behind the start line
+  }
+
+  // Jump straight to a spot on the track (used by the Lasso). progress is
+  // distance raced, so the lap count stays right.
+  moveTo(track, progress, lateral) {
+    const dist = track.wrapDist(progress);
+    const p = track.pointAt(dist, lateral);
+    this.x = p.x; this.z = p.z; this.heading = p.heading;
+    const pr = track.project(p.x, p.z, p.index);
+    this.trackIndex = pr.index; this.trackDist = pr.dist; this.trackLateral = pr.lateral;
+    this.groundY = p.y; this.groundOk = true;
+    this.y = 0; this.vy = 0; this.lat = 0; this.airTime = 0;
+    this.drifting = false;
+    this.progress = progress;
+    this.rampPrev = pr.dist; this.lastGood = pr.dist;
   }
 
   get driftTier() {
@@ -83,6 +98,8 @@ export class Kart {
     this.boostTime = Math.max(0, this.boostTime - dt);
     this.shieldTime = Math.max(0, this.shieldTime - dt);
     this.stunTime = Math.max(0, this.stunTime - dt);
+    this.spinTime = Math.max(0, this.spinTime - dt);
+    this.squashTime = Math.max(0, this.squashTime - dt);
     const boosting = this.boostTime > 0;
     const shielded = this.shieldTime > 0;
     const slowedByGrass = this.offroad && !boosting && !shielded;
@@ -242,7 +259,11 @@ export class Kart {
     m.root.rotation.y = this.heading;
     m.root.rotation.x += (this.pitch - m.root.rotation.x) * Math.min(1, 10 * dt);
     m.root.rotation.z += (this.roll - m.root.rotation.z) * Math.min(1, 10 * dt);
-    m.body.rotation.y = this.drifting ? -this.driftDir * 0.38 : 0;
+    // spinning out on oil: two full turns
+    m.body.rotation.y = (this.drifting ? -this.driftDir * 0.38 : 0) + this.spinTime * Math.PI * 4;
+    // flattened by the T-rex, popping back up at the end
+    const sq = this.squashTime > 0 ? Math.min(1, this.squashTime / 0.3) : 0;
+    m.body.scale.set(1 + 0.45 * sq, 1 - 0.7 * sq, 1 + 0.45 * sq);
     m.body.rotation.z = this.steerVis * st.lean * Math.min(1, Math.abs(this.speed) / 10);
     m.body.rotation.x = -Math.min(0.06, Math.max(-0.06, this.vy * 0.02));
     this.wheelSpin += this.speed * dt / 0.4;
