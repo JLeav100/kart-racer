@@ -23,7 +23,7 @@ export class MiniMap {
   // Size and place a player's map canvas inside their part of the screen.
   layout(canvas, vp) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    let h = vp.h * 0.42, w = h * this.aspect;
+    let h = vp.h * (vp.h > 500 ? 0.3 : 0.42), w = h * this.aspect;
     const maxW = vp.w * 0.32;
     if (w > maxW) { w = maxW; h = w / this.aspect; }
     w = Math.round(w); h = Math.round(h);
@@ -128,7 +128,7 @@ export class MiniMap {
 
     // you: an arrow pointing the way you face, inside a white ring
     const [x, y] = this.toMap(canvas, me.x, me.z);
-    const R = 7 * dpr;
+    const R = 9 * dpr;
     g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2);
     g.fillStyle = PLAYER_COLORS[me.playerIndex]; g.fill();
     g.strokeStyle = '#fff'; g.lineWidth = 2.5 * dpr; g.stroke();

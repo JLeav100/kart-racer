@@ -172,7 +172,21 @@ export class ItemSystem {
   }
 
   canTarget(t, race) {
-    return t && !t.finished && !race.fx.isCarried(t);
+    return t && !t.finished && !race.fx.isCarried(t) && t.y > -0.5; // not falling into a gap
+  }
+
+  // Move a spot backwards (in distance raced) until it is safely on the road:
+  // not over a jump gap, and not between a jump ramp's lip and its gap.
+  safeSpot(prog) {
+    const tr = this.track, L = tr.length;
+    for (let n = 0; n < 60; n++) {
+      const d = tr.wrapDist(prog);
+      if (tr.gap[tr.idx(d)] || !isFinite(tr.groundAt(d, 0))) { prog -= 2; continue; }
+      const r = (tr.def.ramps || []).find((rp) => { const dd = wrapDelta(d - rp.at, L); return dd >= -4 && dd <= 4; });
+      if (r) { prog -= wrapDelta(d - r.at, L) + 8; continue; }
+      break;
+    }
+    return prog;
   }
 
   lassoTarget(k, race) {
@@ -223,8 +237,7 @@ export class ItemSystem {
   // ----- oil slick -----
   dropOil(k) {
     const tr = this.track;
-    let prog = k.progress - 3.5;
-    for (let i = 0; i < 20 && !isFinite(tr.groundAt(tr.wrapDist(prog), k.trackLateral)); i++) prog -= 2;
+    const prog = this.safeSpot(k.progress - 3.5);
     const dist = tr.wrapDist(prog);
     const lat = Math.max(-tr.halfWidthAt(tr.idx(dist)) + 1.5, Math.min(tr.halfWidthAt(tr.idx(dist)) - 1.5, k.trackLateral));
     const p = tr.pointAt(dist, lat);
@@ -253,8 +266,7 @@ export class ItemSystem {
 
   yank(k, t, race) {
     const tr = this.track;
-    let prog = k.progress - 6;
-    for (let i = 0; i < 30 && tr.gap[tr.idx(tr.wrapDist(prog))]; i++) prog -= 2;
+    const prog = this.safeSpot(k.progress - 6);
     const hw = tr.halfWidthAt(tr.idx(tr.wrapDist(prog)));
     const side = k.trackLateral > 0 ? -3 : 3;
     const lat = Math.max(-hw + 1.5, Math.min(hw - 1.5, k.trackLateral + side));
@@ -339,7 +351,7 @@ export class ItemSystem {
       r.t += dt; r.total += dt;
       if (r.phase === 'run') {
         r.target = this.rexTarget(r.owner, race);
-        if (!r.target || r.total > 15) { r.phase = 'leave'; r.t = 0; }
+        if (!r.target || r.total > 30) { r.phase = 'leave'; r.t = 0; }
         else {
           r.prog += REX_SPEED * dt;
           r.lat += (r.target.trackLateral - r.lat) * Math.min(1, 3 * dt);
@@ -351,7 +363,7 @@ export class ItemSystem {
       } else if (r.phase === 'jump') {
         if (r.t >= 0.5) {
           const t = r.target;
-          if (t && !race.fx.isCarried(t)) {
+          if (t && !t.finished && !race.fx.isCarried(t)) {
             if (t.shieldTime > 0) { t.shieldTime = 0; t.events.push('blocked'); }
             else stomp(t);
             this.poof(t, '#c5e17a');
@@ -372,6 +384,9 @@ export class ItemSystem {
     k.aiHold = (k.aiHold || 0) + 1 / 120;
     const h = k.aiHold;
     if (h < 0.8) return false;
+    // a Lasso or Swap with nobody to aim at for a long time: throw it away so
+    // the computer racer can pick up something else
+    if (h > 12 && (k.item === 'lasso' || k.item === 'swap') && !this.canTarget(this.ahead(k, race), race)) { k.item = null; return false; }
     switch (k.item) {
       case 'rocket': return h > 1.5 + (k.aiPhase % 2);
       case 'shield': {
@@ -515,6 +530,7 @@ export class ItemBoxes {
       b.mesh.material.emissive.setHSL((time * 0.2 + b.hue) % 1, 0.9, 0.45);
       if (b.respawn > 0) continue;
       for (const k of karts) {
+        if (k.finished) continue;
         if ((k.x - b.x) ** 2 + (k.z - b.z) ** 2 < 2.2 * 2.2 && Math.abs(k.groundY + k.y - b.y) < 3) {
           b.respawn = 3;
           b.mesh.visible = false;
