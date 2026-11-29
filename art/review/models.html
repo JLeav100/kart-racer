@@ -143,7 +143,8 @@ function card(a) {
   const c = el('article', 'card'); c.dataset.id = a.id;
   const box = el('div', 'img');
   const img = el('img'); img.loading = 'lazy'; img.alt = '3D model of ' + a.name;
-  img.src = 'models/' + a.category + '/' + a.id + '.png';
+  img.src = 'models/' + a.category + '/' + a.id + '.png?v=' + (a.v || 1);
+  if (a.v > 1) box.append(el('span', 'round', 'New try'));
   img.addEventListener('click', () => openViewer(a));
   box.append(img, el('span', 'badge', 'To review'));
   const spin = el('button', 'spin', 'Spin in 3D'); spin.type = 'button';
@@ -241,7 +242,7 @@ async function openViewer(a) {
     const base = 'models/' + a.category + '/' + a.id;
     let m = v.cache[a.id];
     if (!m) {
-      const d = await fetch(base + '.mesh.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+      const d = await fetch(base + '.mesh.json?v=' + (a.v || 1)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(b64(d.pos, Float32Array), 3));
       g.setAttribute('normal', new THREE.BufferAttribute(b64(d.nor, Float32Array), 3));
@@ -250,7 +251,7 @@ async function openViewer(a) {
       g.computeBoundingBox(); const bb = g.boundingBox, c = new THREE.Vector3(), sz = new THREE.Vector3();
       bb.getCenter(c); bb.getSize(sz); g.translate(-c.x, -c.y, -c.z);
       const k = 2 / Math.max(sz.x, sz.y, sz.z); g.scale(k, k, k);
-      const tex = await new THREE.TextureLoader().loadAsync(base + '.tex.jpg');
+      const tex = await new THREE.TextureLoader().loadAsync(base + '.tex.jpg?v=' + (a.v || 1));
       tex.flipY = false; tex.encoding = THREE.sRGBEncoding;
       m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, metalness: 0 }));
       v.cache[a.id] = m;

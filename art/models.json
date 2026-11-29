@@ -193,11 +193,12 @@
   "category": "creakwood-manor",
   "id": "manor",
   "name": "Creakwood Manor (outside)",
-  "what": "The big house on the hill. The road drives in through its mouth-shaped front door.",
+  "what": "The big house on the hill. The road drives in through its mouth-shaped front door. (spookier remake)",
   "prompt": "Original spooky but cute cartoon haunted mansion for a family racing game: crooked purple-grey wooden manor with pointy roofs, a tall clock tower, glowing yellow windows, the big front door shaped like a grinning mouth with wooden teeth and two round attic windows as eyes, twilight purple sky. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
   "status": "batch1",
   "aspect": "16:9",
-  "model": true
+  "model": true,
+  "v": 2
  },
  {
   "category": "creakwood-manor",
@@ -343,11 +344,12 @@
   "category": "creakwood-manor",
   "id": "mausoleum",
   "name": "Mausoleum",
-  "what": "Stone tomb on an island in the bog (future secret shortcut).",
+  "what": "Stone tomb on an island in the bog (future secret shortcut). (spookier remake)",
   "prompt": "Original cartoon mausoleum for a family racing game: a small grey stone tomb with columns, a pointy roof, a glowing green doorway, on a little grassy island with reeds and murky green water. Stylized 3D render in the look of a modern family animated film: clean smooth shapes, soft studio lighting, gentle rim light, bright saturated colors, friendly and cute, chunky readable silhouette, high quality. Single subject centered on a plain light grey background, whole subject in view, three-quarter front angle, no text, no logos, no watermark.",
   "status": "batch1",
   "aspect": "1:1",
-  "model": true
+  "model": true,
+  "v": 2
  },
  {
   "category": "creakwood-manor",
