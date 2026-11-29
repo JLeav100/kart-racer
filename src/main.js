@@ -9,7 +9,7 @@ import { Kart } from './kart.js';
 import { cpuControl, assistControl } from './ai.js';
 import { BoostPads, ItemBoxes, ItemSystem, ITEMS } from './items.js';
 import { MiniMap } from './minimap.js';
-import { Sfx } from './audio.js';
+import { Sfx, SOUND_SETTINGS } from './audio.js';
 import { TrackRuntime } from './trackfx.js';
 
 const STEP = 1 / 120;
@@ -122,6 +122,12 @@ class Game {
     for (const s of this.slots) if (s) s.ready = false;
     this.startTimer = 3;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    this.sfx.stopEngines();
+    this.sfx.setPaused(false);
+    this.sfx.setScreenSlots([]);
+    this.sfx.playMusic('menu');
+    this.soundPanel = null;
+    $('sound').classList.add('hidden');
     $('hud').innerHTML = '';
     this.htmlCache.clear();
     $('results').classList.add('hidden');
@@ -153,9 +159,11 @@ class Game {
   updateLobby(dt) {
     const inp = this.input;
     const joined = () => this.slots.filter(Boolean).length;
-    for (const id of inp.ids()) {
+    const soundBusy = this.updateSoundPanel();
+    for (const id of soundBusy ? [] : inp.ids()) {
       const idx = this.slots.findIndex((s) => s && s.deviceId === id);
       if (idx < 0) {
+        if (inp.pressed(id, 'sound')) { this.openSoundPanel(id); break; }
         if (inp.pressed(id, 'confirm')) {
           const free = this.slots.indexOf(null);
           if (free >= 0) {
@@ -172,6 +180,7 @@ class Game {
       }
       const s = this.slots[idx];
       if (inp.pressed(id, 'assist')) { s.assist = !s.assist; this.sfx.select(); }
+      if (inp.pressed(id, 'sound')) { this.openSoundPanel(id); break; }
       if (inp.pressed(id, 'item')) {
         this.cpuCount = (this.cpuCount + 1) % (MAX_RACERS - joined() + 1);
         this.sfx.select();
@@ -192,17 +201,21 @@ class Game {
         }
         if (inp.pressed(id, 'up')) { s.veh = (s.veh + VEHICLES.length - 1) % VEHICLES.length; this.sfx.select(); }
         if (inp.pressed(id, 'down')) { s.veh = (s.veh + 1) % VEHICLES.length; this.sfx.select(); }
-        if (inp.pressed(id, 'confirm')) { s.ready = true; this.sfx.join(); }
-        else if (inp.pressed(id, 'back')) { this.slots[idx] = null; }
+        if (inp.pressed(id, 'confirm')) {
+          s.ready = true;
+          if (!this.sfx.voice({ character: CHARACTERS[s.char], playerIndex: idx }, 'pick')) this.sfx.play('ready');
+        }
+        else if (inp.pressed(id, 'back')) { this.slots[idx] = null; this.sfx.play('back'); }
       } else if (inp.pressed(id, 'back')) {
         s.ready = false;
+        this.sfx.play('back');
       }
       this.refreshLobbyKart(idx);
     }
 
     const list = this.slots.filter(Boolean);
     const allReady = list.length > 0 && list.every((s) => s.ready);
-    if (allReady) {
+    if (allReady && !this.soundPanel) {
       this.startTimer -= dt;
       if (this.startTimer <= 0) { this.startRace(); return; }
     } else {
@@ -247,6 +260,7 @@ class Game {
         <div>Computer racers: <b>${this.cpuCount}</b> <span class="dim">(press <b class="btn x">X</b> to change)</span></div>
         <div class="dim">Stick: pick racer and ride · <b class="btn a">A</b> ready · <b class="btn b">B</b> back · Race starts when everyone is ready</div>
         <div class="dim small">Driving: <b class="btn a">A</b>/RT gas · <b class="btn b">B</b>/LT brake · bumper = hop &amp; drift · <b class="btn x">X</b> use item · Menu = pause · F = full screen</div>
+        <div class="dim small">Sound: View button or M · <a class="reclink" href="record.html" target="_blank">🎙️ Record racer voices</a></div>
       </div>`);
   }
 
@@ -302,6 +316,11 @@ class Game {
     this.order.forEach((k, i) => { k.place = i + 1; });
     this.renderer.setPixelRatio(this.humans.length > 2 ? 1 : Math.min(devicePixelRatio, 1.5));
     this.renderer.setSize(innerWidth, innerHeight);
+    this.sfx.stopMusic(0.8);
+    this.sfx.setPaused(false);
+    this.sfx.setScreenSlots(this.humans);
+    this.sfx.startEngines(this.humans);
+    this.finalLapMusic = false;
     this.buildHud();
   }
 
@@ -376,6 +395,7 @@ class Game {
       if (k.isHuman && !k.finished) {
         const raw = this.input.state(k.deviceId);
         const r = { steer: raw.steer, gas: raw.gasAmt, brake: raw.brakeAmt, drift: raw.drift, item: raw.item };
+        k.gasIn = raw.gasAmt;
         ctl = k.assist ? assistControl(k, track, r) : r;
       } else {
         ctl = cpuControl(k, track, this.raceTime);
@@ -395,7 +415,7 @@ class Game {
     this.fx.step(dt, this.raceTime, this.karts);
     this.items.step(dt, this);
     this.collideKarts();
-    this.boxes.update(dt, this.raceTime, this.karts, (k) => this.items.roll(k, this), (k) => { if (k.isHuman) this.sfx.pickup(); });
+    this.boxes.update(dt, this.raceTime, this.karts, (k) => this.items.roll(k, this), (k) => { if (k.isHuman) this.sfx.play('pickup', k); });
 
     for (const k of this.karts) {
       if (k.finished) continue;
@@ -405,14 +425,17 @@ class Game {
         k.finishTime = this.raceTime;
         this.finishOrder.push(k);
         if (k.isHuman) {
-          this.sfx.finish();
+          const first = this.finishOrder.length === 1;
+          this.sfx.play(first ? 'win' : 'finish', k);
+          this.sfx.voice(k, first ? 'win' : 'finish');
           this.input.rumble(k.deviceId, 0.6, 0.6, 400);
         }
       } else if (lap > k.lap) {
         k.lap = lap;
         if (k.isHuman && lap > 1) {
           this.flash(k, lap === laps ? 'Final lap!' : 'Lap ' + lap);
-          this.sfx.lap();
+          this.sfx.play(lap === laps ? 'finallap' : 'lap', k);
+          if (lap === laps && !this.finalLapMusic) { this.finalLapMusic = true; this.sfx.musicTempo(1.1); }
         }
       }
       k.lap = Math.max(k.lap, lap);
@@ -483,25 +506,30 @@ class Game {
   handleEvents() {
     for (const k of this.karts) {
       if (k.isHuman) {
+        const sfx = this.sfx;
         for (const e of k.events) {
-          if (e === 'boost') { this.sfx.boost(); this.input.rumble(k.deviceId, 0.3, 0.7, 250); }
-          else if (e === 'bonk') { this.sfx.bonk(); this.input.rumble(k.deviceId, 0.8, 0.4, 150); }
-          else if (e === 'bump') { this.input.rumble(k.deviceId, 0.5, 0.3, 100); }
-          else if (e === 'land') { this.input.rumble(k.deviceId, 0.6, 0.3, 120); }
-          else if (e === 'launch') { this.sfx.boost(); this.input.rumble(k.deviceId, 0.3, 0.6, 200); }
-          else if (e === 'wisp') { this.sfx.spark(1); }
-          else if (e === 'rescue') { this.sfx.bonk(); this.flash(k, 'Batsy to the rescue!', 1.6); }
-          else if (e === 'slip') { this.sfx.slip(); this.flash(k, 'Oil slick!', 1.4); this.input.rumble(k.deviceId, 0.7, 0.5, 400); }
-          else if (e === 'stomp') { this.sfx.stomp(); this.flash(k, 'STOMP!', 1.6); this.input.rumble(k.deviceId, 1, 1, 500); }
-          else if (e === 'lassoed') { this.sfx.lasso(); this.flash(k, 'Lassoed!', 1.4); this.input.rumble(k.deviceId, 0.6, 0.6, 300); }
-          else if (e === 'lasso') { this.sfx.lasso(); }
-          else if (e === 'swap') { this.sfx.swap(); this.flash(k, 'Swap!', 1.2); }
-          else if (e === 'swapped') { this.sfx.swap(); this.flash(k, 'Swapped!', 1.4); }
-          else if (e === 'blocked') { this.sfx.shield(); this.flash(k, 'Shield saved you!', 1.4); }
-          else if (e === 'shield') { this.sfx.shield(); }
-          else if (e === 'roar') { this.sfx.roar(); }
-          else if (e.startsWith('msg:')) { this.flash(k, e.slice(4), 1.3); }
-          else if (e.startsWith('spark')) { this.sfx.spark(+e.slice(5)); this.input.rumble(k.deviceId, 0.1, 0.4, 60); }
+          if (e === 'boost') { sfx.play('boost', k); this.input.rumble(k.deviceId, 0.3, 0.7, 250); }
+          else if (e === 'bonk') { sfx.play('bonk', k); this.input.rumble(k.deviceId, 0.8, 0.4, 150); }
+          else if (e === 'bump') { sfx.play('bump', k, 0.7); this.input.rumble(k.deviceId, 0.5, 0.3, 100); }
+          else if (e === 'land') { sfx.play('land', k); this.input.rumble(k.deviceId, 0.6, 0.3, 120); }
+          else if (e === 'launch') { sfx.play('spring', k); sfx.play('boost', k, 0.6); this.input.rumble(k.deviceId, 0.3, 0.6, 200); }
+          else if (e === 'wisp') { sfx.play('wisp', k); }
+          else if (e === 'rescue') { sfx.play('rescue', k); this.flash(k, 'Batsy to the rescue!', 1.6); }
+          else if (e === 'slip') { sfx.play('slip', k); sfx.voice(k, 'hit', 0.7); this.flash(k, 'Oil slick!', 1.4); this.input.rumble(k.deviceId, 0.7, 0.5, 400); }
+          else if (e === 'stomp') { sfx.play('stomp', k); sfx.voice(k, 'hit', 0.9); this.flash(k, 'STOMP!', 1.6); this.input.rumble(k.deviceId, 1, 1, 500); }
+          else if (e === 'lassoed') { sfx.play('yanked', k); sfx.voice(k, 'hit', 0.8); this.flash(k, 'Lassoed!', 1.4); this.input.rumble(k.deviceId, 0.6, 0.6, 300); }
+          else if (e === 'lasso') { sfx.play('lasso', k); }
+          else if (e === 'swap') { sfx.play('swap', k); this.flash(k, 'Swap!', 1.2); }
+          else if (e === 'swapped') { sfx.play('swap', k); sfx.voice(k, 'hit', 0.7); this.flash(k, 'Swapped!', 1.4); }
+          else if (e === 'blocked') { sfx.play('blocked', k); this.flash(k, 'Shield saved you!', 1.4); }
+          else if (e === 'shield') { sfx.play('shield', k); }
+          else if (e === 'roar') { sfx.play('roar', k); }
+          else if (e.startsWith('use:')) {
+            if (e === 'use:oil') sfx.play('oil', k);
+            sfx.voice(k, 'item', 0.6);
+          }
+          else if (e.startsWith('msg:')) { if (e === 'msg:Yee-haw!') sfx.play('crack', k); this.flash(k, e.slice(4), 1.3); }
+          else if (e.startsWith('spark')) { sfx.play(e, k); this.input.rumble(k.deviceId, 0.1, 0.4, 60); }
         }
       }
       k.events.length = 0;
@@ -521,6 +549,8 @@ class Game {
       h.itemBox.classList.toggle('far', k.item === 'lasso' && !this.items.lassoTarget(k, this));
       const rex = this.items.rex;
       const rexComing = rex && rex.phase === 'run' && rex.target === k && rex.owner !== k;
+      if (rexComing && !h.rexWarned) this.sfx.play('rexsteps', k);
+      h.rexWarned = !!rexComing;
       h.msgTime -= dt;
       let center = '';
       if (this.raceTime < 0) {
@@ -546,12 +576,17 @@ class Game {
       const n = Math.ceil(-this.raceTime);
       if (n < this.lastCount && n <= 3) { this.sfx.countdown(n); }
       this.lastCount = n;
-    } else if (this.lastCount > 0) { this.sfx.countdown(0); this.lastCount = 0; }
+    } else if (this.lastCount > 0) {
+      this.sfx.countdown(0); this.lastCount = 0;
+      this.sfx.playMusic(this.track.def.music || this.track.def.id || 'creakwood');
+    }
   }
 
   showResults() {
     this.state = 'results';
     this.resultsTime = 0;
+    this.sfx.stopEngines();
+    this.sfx.playMusic('podium', { onEnd: () => { if (this.state === 'results') this.sfx.playMusic('menu'); } });
     const order = [...this.karts].sort((a, b) => {
       if (a.finished && b.finished) return a.finishTime - b.finishTime;
       if (a.finished !== b.finished) return a.finished ? -1 : 1;
@@ -585,21 +620,80 @@ class Game {
   updatePause() {
     const who = this.humans.find((k) => this.input.pressed(k.deviceId, 'start'));
     const esc = this.input.anyPressed('start');
+    const snd = this.input.anyPressed('sound');
     if (!this.paused) {
-      if (who || esc) {
+      if (who || esc || snd) {
         this.paused = true;
+        this.sfx.setPaused(true);
+        this.sfx.play('pause');
         $('pause').innerHTML = `<div class="card"><div class="title small">Paused</div>
-          <div><b class="btn a">A</b> keep racing</div><div><b class="btn b">B</b> quit to the lobby</div></div>`;
+          <div><b class="btn a">A</b> keep racing</div><div><b class="btn b">B</b> quit to the lobby</div>
+          <div class="dim small">View button or M: sound</div></div>`;
         $('pause').classList.remove('hidden');
+        if (snd) this.openSoundPanel(snd);
       }
       return;
     }
+    if (this.updateSoundPanel()) return;
+    const snd2 = this.input.anyPressed('sound');
+    if (snd2) { this.openSoundPanel(snd2); return; }
     for (const k of this.humans) {
       if (this.input.pressed(k.deviceId, 'confirm') || this.input.pressed(k.deviceId, 'start')) {
-        this.paused = false; $('pause').classList.add('hidden'); return;
+        this.paused = false; this.sfx.setPaused(false); this.sfx.play('unpause'); $('pause').classList.add('hidden'); return;
       }
       if (this.input.pressed(k.deviceId, 'back')) { this.enterLobby(); return; }
     }
+  }
+
+  // ======================= SOUND SETTINGS =======================
+  openSoundPanel(deviceId) {
+    this.soundPanel = { deviceId, row: 0, opened: true };
+    this.sfx.play('select');
+    this.drawSoundPanel();
+    $('sound').classList.remove('hidden');
+    $('pause').classList.add('hidden');
+  }
+
+  // Returns true while the panel is open (so other menus ignore the buttons).
+  updateSoundPanel() {
+    const p = this.soundPanel;
+    if (!p) return false;
+    if (p.opened) { p.opened = false; return true; } // ignore the press that opened it
+    const inp = this.input, id = p.deviceId, sfx = this.sfx;
+    const rows = SOUND_SETTINGS.length + 1;
+    const close = () => {
+      this.soundPanel = null; $('sound').classList.add('hidden'); sfx.play('back');
+      if (this.paused && this.state === 'race') $('pause').classList.remove('hidden');
+    };
+    if (!inp.isConnected(id) || inp.pressed(id, 'back') || inp.pressed(id, 'sound') || inp.pressed(id, 'start')) { close(); return true; }
+    if (inp.pressed(id, 'up')) { p.row = (p.row + rows - 1) % rows; sfx.play('select'); }
+    if (inp.pressed(id, 'down')) { p.row = (p.row + 1) % rows; sfx.play('select'); }
+    const step = inp.pressed(id, 'left') ? -1 : inp.pressed(id, 'right') ? 1 : 0;
+    if (p.row < SOUND_SETTINGS.length) {
+      if (step) {
+        const key = SOUND_SETTINGS[p.row].key;
+        sfx.setSetting(key, sfx.settings[key] + step * 0.1);
+        if (sfx.settings.muted) sfx.setSetting('muted', false);
+        sfx.play(key === 'voice' ? 'join' : 'tick');
+      }
+      if (inp.pressed(id, 'confirm')) { close(); return true; }
+    } else if (step || inp.pressed(id, 'confirm')) {
+      sfx.toggleMute(); sfx.play('select');
+    }
+    this.drawSoundPanel();
+    return true;
+  }
+
+  drawSoundPanel() {
+    const p = this.soundPanel, s = this.sfx.settings;
+    const rows = SOUND_SETTINGS.map((r, i) => {
+      const v = Math.round(s[r.key] * 10);
+      const bar = '<span class="on">' + '▮'.repeat(v) + '</span><span class="off">' + '▮'.repeat(10 - v) + '</span>';
+      return `<div class="srow ${p.row === i ? 'sel' : ''}"><span class="slabel">${r.label}</span><span class="arrow">◀</span><span class="sbar">${bar}</span><span class="arrow">▶</span></div>`;
+    }).join('');
+    const mute = `<div class="srow ${p.row === SOUND_SETTINGS.length ? 'sel' : ''}"><span class="slabel">Mute everything</span><span class="mute ${s.muted ? 'on' : ''}">${s.muted ? 'ON 🔇' : 'OFF'}</span></div>`;
+    this.setHtml($('sound'), `<div class="card"><div class="title small">Sound</div>${rows}${mute}
+      <div class="dim small">Stick ▲▼ pick · ◀▶ change · <b class="btn b">B</b> done</div></div>`);
   }
 
   // ======================= FRAME =======================
@@ -609,6 +703,7 @@ class Game {
     this.last = now;
     this.time += dt;
     this.input.poll();
+    $('soundhint').classList.toggle('hidden', this.sfx.ready || this.sfx.settings.muted);
 
     if (this.state === 'lobby') {
       this.updateLobby(dt);
@@ -626,6 +721,7 @@ class Game {
         this.cams.forEach((c, i) => c.update(this.humans[i], dt));
         this.fx.animate(dt, this.time, this.raceTime, this.humans, this.karts);
         this.items.animate(dt, this.time);
+        if (this.state === 'race') this.sfx.updateEngines(this.karts);
       }
       this.handleEvents();
       this.updateHud(dt);

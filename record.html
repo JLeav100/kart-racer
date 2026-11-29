@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leavitt Lanes Voices</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+  <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+  <style>
+    :root { --bg: #120a1e; --card: #1f1233; --ink: #fff; --dim: rgba(255,255,255,.7); --gold: #ffb347; --yes: #3fb950; --rec: #e5484d; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'Nunito', system-ui, sans-serif; padding: 24px 16px 48px; }
+    main { max-width: 900px; margin: 0 auto; }
+    h1 { font-family: 'Lilita One', sans-serif; color: var(--gold); font-size: clamp(32px, 6vw, 52px); margin: 0 0 4px; letter-spacing: .02em; }
+    p.lead { color: var(--dim); margin: 0 0 20px; font-size: 18px; line-height: 1.5; }
+    .racers { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .racers button { font: inherit; font-weight: 800; font-size: 18px; background: var(--card); color: var(--ink); border: 3px solid transparent; border-radius: 14px; padding: 8px 14px; cursor: pointer; }
+    .racers button.sel { border-color: var(--gold); }
+    .racers .count { color: var(--yes); font-size: 14px; margin-left: 4px; }
+    .line { background: var(--card); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+    .line .what { flex: 1 1 240px; }
+    .line .what b { font-size: 20px; display: block; }
+    .line .what span { color: var(--dim); }
+    .line .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+    .line button { font: inherit; font-weight: 800; font-size: 17px; border: 0; border-radius: 12px; padding: 10px 14px; cursor: pointer; color: #fff; background: #3a2a55; min-width: 92px; }
+    .line button.rec { background: var(--rec); }
+    .line button.rec.on { animation: pulse 0.8s infinite alternate; }
+    .line button:disabled { opacity: .35; cursor: default; }
+    .line .ok { color: var(--yes); font-weight: 800; min-width: 7em; }
+    @keyframes pulse { to { background: #ff8a8d; } }
+    .note { color: var(--dim); font-size: 15px; line-height: 1.6; margin-top: 24px; }
+    .note code { background: var(--card); padding: 1px 6px; border-radius: 6px; }
+    .msg { color: #ffe27a; font-weight: 800; min-height: 1.4em; margin-bottom: 8px; }
+    a { color: var(--gold); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Record racer voices</h1>
+  <p class="lead">Pick a racer, press <b>Record</b>, say the line, then press <b>Stop</b> (it stops by itself after 3 seconds).
+    Your voices play in the very next race on this computer. Try a silly voice!</p>
+  <div class="racers" id="racers"></div>
+  <div class="msg" id="msg"></div>
+  <div id="lines"></div>
+  <p class="note">Voices are kept in this web browser on this computer. <b>Save file</b> downloads a line so it can be added
+    to the game for good: put it in <code>audio/voices/&lt;racer&gt;/</code> and list it in <code>audio/manifest.json</code>.
+    <br><a href="./">Back to the game</a></p>
+</main>
+<script type="module">
+  import { CHARACTERS } from './src/roster.js';
+  import { VOICE_LINES, saveVoice, deleteVoice, loadRecordedVoices } from './src/voices.js';
+
+  const $ = (id) => document.getElementById(id);
+  let racer = CHARACTERS[0].id;
+  let have = new Map();      // "racer/line" -> ArrayBuffer (wav)
+  let ctx = null, stream = null, rec = null, recLine = null, stopTimer = null;
+
+  const audio = () => (ctx ||= new AudioContext());
+  const say = (t) => { $('msg').textContent = t; };
+
+  async function refresh() {
+    try { have = new Map((await loadRecordedVoices()).map((v) => [v.racer + '/' + v.line, v.data])); } catch (e) { have = new Map(); }
+    draw();
+  }
+
+  function draw() {
+    $('racers').innerHTML = CHARACTERS.map((c) => {
+      const n = VOICE_LINES.filter((l) => have.has(c.id + '/' + l.id)).length;
+      return `<button data-racer="${c.id}" class="${c.id === racer ? 'sel' : ''}">${c.emoji} ${c.name}${n ? `<span class="count">${n}✓</span>` : ''}</button>`;
+    }).join('');
+    $('lines').innerHTML = VOICE_LINES.map((l) => {
+      const got = have.has(racer + '/' + l.id), recording = recLine === l.id;
+      return `<div class="line"><div class="what"><b>${l.label}</b><span>${l.hint}</span></div>
+        <div class="ok">${recording ? 'Recording…' : got ? '✓ Recorded' : ''}</div>
+        <div class="btns">
+          <button class="rec ${recording ? 'on' : ''}" data-act="rec" data-line="${l.id}" ${recLine && !recording ? 'disabled' : ''}>${recording ? 'Stop' : got ? 'Redo' : 'Record'}</button>
+          <button data-act="play" data-line="${l.id}" ${got && !recLine ? '' : 'disabled'}>Play</button>
+          <button data-act="save" data-line="${l.id}" ${got && !recLine ? '' : 'disabled'}>Save file</button>
+          <button data-act="del" data-line="${l.id}" ${got && !recLine ? '' : 'disabled'}>Delete</button>
+        </div></div>`;
+    }).join('');
+  }
+
+  $('racers').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || recLine) return;
+    racer = b.dataset.racer; draw();
+  });
+
+  $('lines').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const line = b.dataset.line, key = racer + '/' + line;
+    if (b.dataset.act === 'rec') { if (recLine) stopRec(); else startRec(line); }
+    if (b.dataset.act === 'play') play(have.get(key));
+    if (b.dataset.act === 'save') download(have.get(key), `${racer}-${line}.wav`);
+    if (b.dataset.act === 'del') { await deleteVoice(racer, line); say('Deleted.'); refresh(); }
+  });
+
+  async function startRec(line) {
+    audio().resume();
+    try {
+      stream ||= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (err) { say('The microphone is blocked. Allow it in the address bar, then try again.'); return; }
+    const chunks = [];
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
+    rec.onstop = async () => {
+      const r = racer, l = recLine;
+      recLine = null; clearTimeout(stopTimer);
+      try {
+        const buf = await audio().decodeAudioData(await new Blob(chunks).arrayBuffer());
+        const wav = toWav(cleanUp(buf));
+        if (!wav) { say('That one was too quiet. Try again a little louder!'); draw(); return; }
+        await saveVoice(r, l, wav);
+        say('Got it! Press Play to hear it.');
+        play(wav);
+      } catch (err) { say('Something went wrong saving that. Try again.'); }
+      refresh();
+    };
+    recLine = line; say('');
+    rec.start();
+    stopTimer = setTimeout(stopRec, 3000);
+    draw();
+  }
+  function stopRec() { if (rec && rec.state === 'recording') rec.stop(); }
+
+  // Trim the quiet bits at each end, make it nice and loud, mono 22 kHz.
+  function cleanUp(buf) {
+    const src = buf.getChannelData(0), rate = buf.sampleRate, outRate = 22050;
+    let peak = 0;
+    for (let i = 0; i < src.length; i++) peak = Math.max(peak, Math.abs(src[i]));
+    if (peak < 0.02) return null;
+    const th = peak * 0.08;
+    let a = 0, b = src.length - 1;
+    while (a < b && Math.abs(src[a]) < th) a++;
+    while (b > a && Math.abs(src[b]) < th) b--;
+    a = Math.max(0, a - Math.floor(rate * 0.04)); b = Math.min(src.length - 1, b + Math.floor(rate * 0.12));
+    const n = Math.floor((b - a) * outRate / rate);
+    const out = new Float32Array(n), gain = 0.9 / peak;
+    for (let i = 0; i < n; i++) {
+      const x = a + i * rate / outRate, j = Math.floor(x), f = x - j;
+      let v = (src[j] * (1 - f) + (src[j + 1] || 0) * f) * gain;
+      const fade = Math.min(1, i / (outRate * 0.01), (n - i) / (outRate * 0.03));
+      out[i] = Math.max(-1, Math.min(1, v * fade));
+    }
+    return { data: out, rate: outRate };
+  }
+
+  function toWav(clip) {
+    if (!clip) return null;
+    const { data, rate } = clip, ab = new ArrayBuffer(44 + data.length * 2), v = new DataView(ab);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + data.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+    v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data');
+    v.setUint32(40, data.length * 2, true);
+    for (let i = 0; i < data.length; i++) v.setInt16(44 + i * 2, data[i] * 0x7fff, true);
+    return ab;
+  }
+
+  async function play(ab) {
+    if (!ab) return;
+    const a = audio(); a.resume();
+    const b = await a.decodeAudioData(ab.slice(0));
+    const s = a.createBufferSource(); s.buffer = b; s.connect(a.destination); s.start();
+  }
+
+  function download(ab, name) {
+    const url = URL.createObjectURL(new Blob([ab], { type: 'audio/wav' }));
+    const link = document.createElement('a'); link.href = url; link.download = name;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  if (!navigator.mediaDevices || !window.MediaRecorder) say('This browser can\'t record. Try Chrome.');
+  refresh();
+</script>
+</body>
+</html>
