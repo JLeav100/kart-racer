@@ -20,10 +20,28 @@ Runs in Chrome. Plug the laptop into the TV, connect up to 4 Xbox controllers, a
    - **B** or left trigger: brake / reverse
    - Either bumper: hop. Hold it while steering to **drift**. Keep drifting until the sparks change color
      (teal, then gold, then pink) and let go for a speed boost.
-   - **X**: use your item (Rocket boost or Bubble Shield)
+   - **X**: use your item (see Items below)
+   - The **mini map** in the bottom-left corner shows the whole track. You are the big arrow with the white ring.
    - Glowing arrow pads on the road give a boost
    - **Menu**: pause
    - Fall off the Big Leap or get stuck? Batsy the bat carries you back to the road.
+
+## Items
+
+Drive through a glowing crystal to get an item, then press **X** to use it. The further back you are,
+the better the items you get, so everyone stays in the race.
+
+| | Item | What it does |
+| --- | --- | --- |
+| 🚀 | Rocket Boost | A quick burst of speed |
+| 🛡️ | Bubble Shield | A few seconds of invincibility: oil, the lasso, swaps, the T-rex and hazards can't touch you |
+| 🛢️ | Oil Slick | Dropped behind you. Whoever drives into it spins out |
+| 🪢 | Lasso | Ropes the racer right in front of you and yanks them back behind you. Looks faded until they're close enough |
+| 🔄 | Swap | Trade places with the racer right in front of you, wherever they are |
+| 🦖 | T-Rex Stomp | A T-rex runs up to whoever is in first place and stomps them flat for a moment |
+
+Computer racers use items too. The driving helper steers around oil slicks. The full design is in
+[docs/items.md](docs/items.md).
 
 ## The track: Creakwood Manor
 
@@ -72,6 +90,7 @@ Then open http://localhost:8000 in Chrome.
 - `src/tracks/`: one file per map. `creakwood-manor.js` is the haunted house.
 - `src/roster.js`: racers and vehicles (simple placeholder shapes for now, to be replaced with Meshy models)
 - `src/items.js`: items, item crystals and boost pads
+- `src/minimap.js`: the mini map on each player's screen
 - `src/input.js`: Xbox controllers and keyboard
 - `src/audio.js`: simple sound effects
 - `lib/`: Three.js (MIT license)
@@ -81,6 +100,5 @@ Then open http://localhost:8000 in Chrome.
 - Maps: haunted house (Creakwood Manor), cowboy / western, zombie, dinosaur
 - Racers: robot, alien, ghost, cowboy, cowgirl, Frankie, Bride, angel, chicken, banana (placeholder shapes in now)
 - Rides: go-karts, motorcycles, alien ships (placeholder shapes in now)
-- Items: boost (done), invincibility (done), T-Rex stomp on the leader, swap places with the racer ahead,
-  lasso the racer ahead and yank them back, a slippery hazard to drop behind you
+- Items: all six are in (boost, invincibility, oil slick, lasso, swap, T-rex stomp), as simple shapes for now
 - Real art: cartoonish, clean 3D models made with Meshy
