@@ -33,7 +33,7 @@ class ChaseCam {
     if (!this.ready) { this.yaw = k.heading; }
     let d = k.heading - this.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.yaw += d * Math.min(1, (k.drifting ? 3.5 : 6) * dt);
+    this.yaw += d * Math.min(1, (k.drifting ? 4.5 : 6) * dt);
     const dist = 7.2, h = 3.1;
     const tx = k.x - Math.sin(this.yaw) * dist, tz = k.z - Math.cos(this.yaw) * dist;
     if (!this.ready) { this.pos.set(tx, h, tz); this.ready = true; }

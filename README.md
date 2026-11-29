@@ -68,7 +68,7 @@ Then open http://localhost:8000 in Chrome.
 ## Coming next (the kids' plan)
 
 - Maps: haunted house (started), cowboy / western, zombie, dinosaur
-- Racers: robot, alien, ghost, cowboy, cowgirl, Frankie, Bride (placeholder shapes in now)
+- Racers: robot, alien, ghost, cowboy, cowgirl, Frankie, Bride, angel, chicken (placeholder shapes in now)
 - Rides: go-karts, motorcycles, alien ships (placeholder shapes in now)
 - Items: boost (done), invincibility (done), T-Rex stomp on the leader, swap places with the racer ahead,
   lasso the racer ahead and yank them back, a slippery hazard to drop behind you
