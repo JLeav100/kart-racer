@@ -197,7 +197,10 @@ export class Kart {
       const nx = -p.tz * sgn, nz = p.tx * sgn; // points out of the track
       this.x -= nx * over; this.z -= nz * over;
       const vn = this.vx * nx + this.vz * nz;
-      if (vn > 0) {
+      if (track.gap[track.wrap(p.index)]) {
+        // over a jump gap the side walls only keep you lined up: no speed lost in the air
+        if (vn > 0) { this.vx -= nx * vn; this.vz -= nz * vn; this.lat *= 0.5; }
+      } else if (vn > 0) {
         this.vx -= nx * vn * 1.3; this.vz -= nz * vn * 1.3;
         const sh = Math.sin(this.heading), ch = Math.cos(this.heading);
         this.speed = (this.vx * sh + this.vz * ch) * 0.95;
@@ -212,7 +215,7 @@ export class Kart {
       p.lateral = sgn * lim;
     }
     this.trackLateral = p.lateral;
-    this.offroad = Math.abs(p.lateral) > track.halfWidthAt(p.index) + track.curbWidth * 0.6;
+    this.offroad = !track.gap[track.wrap(p.index)] && Math.abs(p.lateral) > track.halfWidthAt(p.index) + track.curbWidth * 0.6;
 
     let d = p.dist - this.trackDist;
     if (d > track.length / 2) d -= track.length;

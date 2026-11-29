@@ -197,14 +197,25 @@ export class TrackRuntime {
       const prev = k.rampPrev ?? k.trackDist;
       for (const r of this.def.ramps || []) {
         let a = prev - r.at, b = k.trackDist - r.at;
-        if (Math.abs(a - b) < 20 && a < 0 && b >= 0 && k.y < 0.2) {
+        if (Math.abs(a - b) < 20 && a < 0 && b >= 0 && k.y < 1.5 && k.speed > 0) {
+          // the lip lines you up and guarantees enough speed to clear the gap
+          const lip = track.pointAt(r.at, 0, pt);
+          k.heading = lip.heading;
+          k.lat = 0;
           k.speed = Math.max(k.speed, r.minSpeed);
           k.vy = r.vy;
-          k.y = 0.06;
+          k.y = Math.max(k.y, 0.06);
           k.events.push('launch');
         }
       }
       k.rampPrev = k.trackDist;
+      // over a gap you fly straight: the stick can't turn you into the side walls
+      if (track.gap[track.wrap(k.trackIndex)] && k.y > 0.1) {
+        const i = track.wrap(k.trackIndex);
+        let dh = Math.atan2(track.tx[i], track.tz[i]) - k.heading;
+        dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+        k.heading += dh * Math.min(1, 12 * dt);
+      }
 
       // wisps
       for (const w of this.wisps) {
@@ -220,7 +231,7 @@ export class TrackRuntime {
 
       // remember the last good place on the road
       const inGap = track.gap[track.wrap(k.trackIndex)];
-      if (k.y < 0.2 && !inGap) k.lastGood = k.trackDist;
+      if (k.y < 0.2 && k.y > -0.5 && !inGap) k.lastGood = k.trackDist;
 
       // rescue: fell into a gap, got past a wall, or a computer driver got stuck
       let rescueAt = null;

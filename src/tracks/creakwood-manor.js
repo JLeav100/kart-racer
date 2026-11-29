@@ -98,7 +98,7 @@ export default {
   safeBands: [
     { from: 135, to: 300, half: 2.4, c: 0 },          // hopping pumpkins
     { from: 352, to: 424, half: 2.9, c: 0 },          // musical chairs
-    { from: 1205, to: 1295, half: 2.5, c: [[1210, 0], [1228, 3], [1246, 3], [1255, 0], [1264, -3], [1282, -3], [1295, 0]] }, // popping graves
+    { from: 1205, to: 1295, half: 2.5, c: [[1208, 0], [1222, 3], [1249, 3], [1255, -3], [1286, -3], [1295, 0]] }, // popping graves
   ],
 
   boostPads: [
@@ -263,7 +263,7 @@ function decorateStatic({ THREE, scene, track, rng, isClear }) {
   scene.add(graves);
 
   // pumpkins and lantern posts just outside the walls, where the road is at ground level and outdoors
-  const pumpGeo = new THREE.SphereGeometry(0.8, 10, 8); pumpGeo.scale(1.2, 0.85, 1.2); pumpGeo.translate(0, 0.65, 0);
+  const pumpGeo = new THREE.SphereGeometry(0.8, 8, 6); pumpGeo.scale(1.2, 0.85, 1.2); pumpGeo.translate(0, 0.65, 0);
   const pumpMat = new THREE.MeshLambertMaterial({ color: '#ff7a1a', emissive: '#7a2a00' });
   const postGeo = new THREE.CylinderGeometry(0.15, 0.15, 4, 6); postGeo.translate(0, 2, 0);
   const bulbGeo = new THREE.SphereGeometry(0.45, 10, 8); bulbGeo.translate(0, 4.2, 0);
@@ -339,7 +339,7 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
     new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(sx, sy, sz));
 
   // ---------- a house front with a doorway for the road ----------
-  function facade(d, { width = 70, height = 16, doorH, color = '#3d2f4a', flip = false }) {
+  function facade(d, { width = 70, height = 16, doorH, color = '#3d2f4a', flip = false, fromRoad = false }) {
     const p = at(d);
     const i = track.idx(d);
     const half = track.wo[i] + 0.5;
@@ -348,15 +348,16 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
     const mat = lambert(color);
     const side = (width / 2 - half);
     const top = baseY + height;
+    const bottom = fromRoad ? baseY - 1.2 : -0.3; // high up fronts don't reach the ground (roads pass below)
     for (const s of [-1, 1]) {
-      const b = box(side, top + 0.3, 1.5, mat);
-      b.position.set(s * (half + side / 2), (top - 0.3) / 2, 0);
+      const b = box(side, top - bottom, 1.5, mat);
+      b.position.set(s * (half + side / 2), (top + bottom) / 2, 0);
       g.add(b);
     }
     const lintel = box(half * 2, top - (baseY + doorH), 1.5, mat);
     lintel.position.set(0, (top + baseY + doorH) / 2, 0);
     g.add(lintel);
-    if (baseY > 0.2) { const under = box(half * 2, baseY + 0.3, 1.5, mat); under.position.set(0, (baseY - 0.3) / 2, 0); g.add(under); }
+    if (baseY > 0.2 && !fromRoad) { const under = box(half * 2, baseY + 0.3, 1.5, mat); under.position.set(0, (baseY - 0.3) / 2, 0); g.add(under); }
     const roof = new THREE.Mesh(new THREE.ConeGeometry(width * 0.55, 10, 4), lambert('#241a2c'));
     roof.rotation.y = Math.PI / 4; roof.scale.set(1, 1, 0.12); roof.position.set(0, top + 5, 0);
     g.add(roof);
@@ -483,6 +484,15 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
         chandeliers.forEach((c, k) => { c.rotation.z = Math.sin(ctx.time * 2 * Math.PI / 3 + k) * 0.17; });
       },
     });
+  }
+
+  // the wall above the doorway from the tall ballroom into the lower gallery
+  {
+    const d = track.def.interiors[1].from;
+    const p = at(d), i = track.idx(d);
+    const w = box(track.wo[i] * 2 + 3, 3.6, 0.8, lambert('#5a2434'));
+    w.position.set(p.x, track.py[i] + 7 + 1.7, p.z); w.rotation.y = p.heading;
+    scene.add(w);
   }
 
   // ======== S4: Peekaboo Gallery: portraits whose eyes follow you, peekaboo ghosts, blackout ========
@@ -684,7 +694,7 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
   {
     const z = track.def.interiors[2];
     const bulbs = [], beams = [];
-    const bulbGeo = new THREE.SphereGeometry(0.3, 8, 6); bulbGeo.translate(0, -1.7, 0);
+    const bulbGeo = new THREE.SphereGeometry(0.3, 8, 6); bulbGeo.translate(0, -0.7, 0);
     const bulbMat = basic('#ffe6a0');
     for (let d = z.from + 3; d < z.to; d += 6) {
       const i = track.idx(d);
@@ -707,7 +717,7 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
         const t = box(1.3, 0.9, 1.0, trunkMat); t.position.y = 0.45;
         const b = box(1.35, 0.15, 1.05, bandMat); b.position.y = 0.7;
         g.add(t, b);
-        props.push({ g: addMerged(g), d: d + (s > 0 ? 4 : 0), lat: s * (track.wo[track.idx(d)] - 0.9) });
+        props.push({ g: addMerged(g), d: d + (s > 0 ? 4 : 0), lat: s * (track.wo[track.idx(d)] + 0.25) });
       }
     }
     pieces.push({
@@ -722,8 +732,8 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
       },
     });
     // the attic's own gable ends: entrance from the tower, exit onto the roof
-    facade(z.from, { width: 40, height: 9, doorH: z.roofH, color: '#3d2f4a' }).done();
-    facade(z.to, { width: 34, height: 9, doorH: z.roofH, color: '#3d2f4a', flip: true }).done();
+    facade(z.from, { width: 40, height: 9, doorH: z.roofH, color: '#3d2f4a', fromRoad: true }).done();
+    facade(z.to, { width: 34, height: 9, doorH: z.roofH, color: '#3d2f4a', flip: true, fromRoad: true }).done();
   }
 
   // ======== S7: Rooftop Ridge: chimneys with smoke, the Boo Moon ========
@@ -733,9 +743,10 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
     const chimMat = lambert('#6a3a3a');
     for (const [d, s] of [[918, -1], [936, 1], [952, -1]]) {
       const i = track.idx(d);
-      const p = at(d, s * (track.wo[i] + 2.5));
+      const p = at(d, s * (track.wo[i] + 1.6));
       const top = track.py[i] + 6;
-      const c = box(3, top + 0.3, 3, chimMat); c.position.set(p.x, (top - 0.3) / 2, p.z);
+      const bottom = track.py[i] - 2; // hangs off the ridge: rooms and roads are below
+      const c = box(3, top - bottom, 3, chimMat); c.position.set(p.x, (top + bottom) / 2, p.z);
       scene.add(c);
       for (let k = 0; k < 2; k++) {
         const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), smokeMat);

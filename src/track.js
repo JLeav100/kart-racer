@@ -591,7 +591,7 @@ export function buildTrackScene(track) {
       group.add(strip(track, i0, e, (i) => -wo(i), (i) => wo(i), uy, uy, 10, m.under));
     }
     if (interior) {
-      const ry = (i) => track.py[i] + interior.roofH;
+      const ry = (i, lat) => yAt(i, lat) + interior.roofH; // follows a tilting floor
       group.add(strip(track, i0, e, (i) => -wo(i) - 0.2, (i) => wo(i) + 0.2, ry, ry, 10, intMatsFor(interior.style).roof));
     }
     if (rocking) { scene.add(group); dynamic.push(group); }
@@ -639,8 +639,8 @@ export function buildTrackScene(track) {
   const hw0 = track.hw[0];
   const postMat = new THREE.MeshLambertMaterial({ color: theme.archColor });
   const postGeo = new THREE.BoxGeometry(1, 8, 1);
-  const pL = new THREE.Mesh(postGeo, postMat); pL.position.set(-(hw0 + 2), 4, 0);
-  const pR = new THREE.Mesh(postGeo, postMat); pR.position.set(hw0 + 2, 4, 0);
+  const pL = new THREE.Mesh(postGeo, postMat); pL.position.set(-(track.wo[0] + 0.8), 4, 0);
+  const pR = new THREE.Mesh(postGeo, postMat); pR.position.set(track.wo[0] + 0.8, 4, 0);
   const bannerTex = canvasTexture(1024, 160, (g, w, h) => {
     g.fillStyle = theme.bannerBg; g.fillRect(0, 0, w, h);
     g.strokeStyle = theme.bannerText; g.lineWidth = 8; g.strokeRect(8, 8, w - 16, h - 16);
@@ -649,7 +649,7 @@ export function buildTrackScene(track) {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('LEAVITT LANES', w / 2, h / 2 + 4);
   }, false);
-  const banner = new THREE.Mesh(new THREE.BoxGeometry(2 * hw0 + 5, 2.6, 0.6), [
+  const banner = new THREE.Mesh(new THREE.BoxGeometry(2 * track.wo[0] + 2.6, 2.6, 0.6), [
     postMat, postMat, postMat, postMat,
     new THREE.MeshBasicMaterial({ map: bannerTex }),
     new THREE.MeshBasicMaterial({ map: bannerTex }),

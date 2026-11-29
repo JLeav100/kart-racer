@@ -22,16 +22,38 @@ function safeSpeed(kart, track) {
 
 // Keep a lateral target inside the road, and inside the track's safe lane
 // (the part of the road that hazards never touch) when there is one.
+// The lane must hold over the whole stretch from here to the look-ahead point
+// (not just at that point), and we aim for the middle half of it, so cutting
+// corners never carries a kart into a hazard.
 function laneLimit(track, kart, lateral, look) {
   const hw = track.halfWidthAt(kart.trackIndex + Math.round(look));
-  let v = clamp(lateral, -hw + 2, hw - 2);
-  const safe = track.safeLane(kart.trackDist + look);
-  if (safe) v = clamp(v, safe.lo, safe.hi);
-  return v;
+  let lo = -hw + 2, hi = hw - 2;
+  let any = false, near = null;
+  for (let o = 0; o <= look; o += 1.5) {
+    const s = track.safeLane(kart.trackDist + o);
+    if (!s) continue;
+    const q = (s.hi - s.lo) * 0.25;
+    if (!near && o >= 3) near = s;
+    any = true;
+    lo = Math.max(lo, s.lo + q); hi = Math.min(hi, s.hi - q);
+  }
+  if (!any) return clamp(lateral, lo, hi);
+  if (lo > hi) { // the safe lane bends within the look-ahead: head for where it goes
+    const s = track.safeLane(kart.trackDist + look) || near;
+    return s ? s.c : clamp(lateral, -hw + 2, hw - 2);
+  }
+  return clamp(lateral, lo, hi);
+}
+
+// Look less far ahead near hazards: tighter line, less corner cutting.
+function lookAhead(kart, track, base, perSpeed) {
+  const v = Math.max(0, kart.speed);
+  const nearBand = track.safeLane(kart.trackDist + 6) || track.safeLane(kart.trackDist + 20);
+  return nearBand ? 5 + v * 0.22 : base + v * perSpeed;
 }
 
 export function cpuControl(kart, track, time) {
-  const look = 7 + Math.max(0, kart.speed) * 0.45;
+  const look = lookAhead(kart, track, 7, 0.45);
   const lane = laneLimit(track, kart, kart.aiLane + Math.sin(time * 0.35 + kart.aiPhase) * 2.5, look);
   const steer = steerToward(kart, track, lane, look);
   const safe = safeSpeed(kart, track);
@@ -54,11 +76,10 @@ export function cpuControl(kart, track, time) {
 // road, and the game does the rest (steering through corners, keeping you on
 // the road, pointing the right way, and holding the gas).
 export function assistControl(kart, track, raw) {
-  const look = 6 + Math.max(0, kart.speed) * 0.4;
+  const look = lookAhead(kart, track, 6, 0.4);
   const hw = track.halfWidthAt(kart.trackIndex + Math.round(look));
   let target = clamp(kart.trackLateral + raw.steer * 6, -hw * 0.7, hw * 0.7);
-  const lane = track.safeLane(kart.trackDist + look);
-  if (lane) target = clamp(target, lane.lo, lane.hi);
+  target = laneLimit(track, kart, target, look);
   const steer = steerToward(kart, track, target, look);
   const safe = safeSpeed(kart, track);
   const noBrake = track.noBrake(kart.trackDist);
