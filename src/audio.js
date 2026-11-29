@@ -84,7 +84,7 @@ export class Sfx {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
 
     this.music = new MusicPlayer(ctx, this.musicDuck, this.noise, (name) => {
-      const b = this.buffers.get('music:' + name); return b && b[0];
+      const b = this.buffers.get('music:' + name); return b && b[0] && b[0].buffer;
     });
     this.applySettings();
     this.loadFiles();
@@ -119,12 +119,20 @@ export class Sfx {
     let man = null;
     try { const r = await fetch('audio/manifest.json', { cache: 'no-cache' }); if (r.ok) man = await r.json(); } catch (e) { /* no files */ }
     const jobs = [];
-    const add = (key, url, map = this.buffers) => jobs.push(decode('audio/' + url).then((b) => {
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(b);
-    }).catch(() => console.warn('[sound] could not load', url)));
+    // an entry is a path, or { src, rate, vol, withSynth } to tune it
+    const add = (key, entry, map = this.buffers) => {
+      const e = typeof entry === 'string' ? { src: entry } : entry;
+      jobs.push(decode('audio/' + e.src).then((b) => {
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(map === this.buffers ? { ...e, buffer: b } : b);
+      }).catch(() => console.warn('[sound] could not load', e.src)));
+    };
     if (man) {
       for (const [name, urls] of Object.entries(man.sfx || {})) for (const u of [].concat(urls)) add(name, u);
+      if (man.engine) jobs.push(decode('audio/' + man.engine).then((b) => {
+        this.engineSample = b;
+        if (this.engineHumans) this.startEngines(this.engineHumans); // swap the new sample in
+      }).catch(() => console.warn('[sound] could not load', man.engine)));
       for (const [name, url] of Object.entries(man.music || {})) add('music:' + name, url);
       for (const [racer, lines] of Object.entries(man.voices || {})) {
         for (const [line, urls] of Object.entries(lines)) for (const u of [].concat(urls)) add(racer + '/' + line, u, this.voiceBuffers);
@@ -187,10 +195,13 @@ export class Sfx {
     this.lastPlayed.set(key, now);
     const files = this.buffers.get(name);
     if (files && files.length) {
+      const f = files[Math.floor(Math.random() * files.length)];
       const s = this.ctx.createBufferSource();
-      s.buffer = files[Math.floor(Math.random() * files.length)];
-      s.playbackRate.value = rand(0.96, 1.04);
-      s.connect(this.out(k, vol, s.buffer.duration)); s.start();
+      s.buffer = f.buffer;
+      s.playbackRate.value = (f.rate || 1) * rand(0.97, 1.03);
+      s.connect(this.out(k, vol * (f.vol ?? 1), s.buffer.duration)); s.start();
+      // some recordings get a little made-up sound on top (a whip crack, tire squeal)
+      if (f.withSynth && LAYER[name]) LAYER[name](this, now + 0.005, this.out(k, vol));
       return;
     }
     const fn = SYNTH[name];
@@ -251,8 +262,8 @@ export class Sfx {
     this.engineBus.gain.setTargetAtTime(1, this.ctx.currentTime, 0.05);
     this.engines = humans.map((k) => ({
       k,
-      own: new EngineVoice(this.ctx, this.engineBus, k.vehicle.id, this.noise, true),
-      near: Object.fromEntries(['kart', 'bike', 'saucer'].map((id) => [id, new EngineVoice(this.ctx, this.engineBus, id, null, false)])),
+      own: new EngineVoice(this.ctx, this.engineBus, k.vehicle.id, this.noise, true, this.engineSample),
+      near: Object.fromEntries(['kart', 'bike', 'saucer'].map((id) => [id, new EngineVoice(this.ctx, this.engineBus, id, null, false, this.engineSample)])),
     }));
   }
   stopEngines() {
@@ -455,6 +466,14 @@ const SYNTH = {
   pause: (a, t, o) => { mallet(a, o, t, N(76), 0.25, 0.3); mallet(a, o, t + 0.08, N(69), 0.25, 0.4); },
   unpause: (a, t, o) => { mallet(a, o, t, N(69), 0.25, 0.3); mallet(a, o, t + 0.08, N(76), 0.25, 0.4); },
   tick: (a, t, o) => { tone(a, o, t, { type: 'triangle', f: 1200, dur: 0.04, vol: 0.15 }); },
+};
+
+// Extra made-up sounds played on top of a recording (manifest "withSynth").
+const LAYER = {
+  slip: (a, t, o) => hiss(a, o, t, { type: 'bandpass', f: 2400, f2: 1500, q: 6, dur: 0.7, vol: 0.4, at: 0.02 }),
+  lasso: (a, t, o) => SYNTH.crack(a, t + 0.3, o),
+  yanked: (a, t, o) => SYNTH.crack(a, t, o),
+  stomp: (a, t, o) => tone(a, o, t, { f: 90, f2: 28, dur: 0.6, vol: 0.7 }),
 };
 
 export const SOUND_NAMES = Object.keys(SYNTH);

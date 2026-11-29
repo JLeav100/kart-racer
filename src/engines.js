@@ -7,15 +7,15 @@
 // A "simple" voice is used for the other racers near you.
 
 const VOICES = {
-  kart: { lo: 46, hi: 150, gears: 1, wave: 'sawtooth', sub: 'square', subRatio: 0.5, cutLo: 320, cutHi: 1800, putt: 0.6, puttRatio: 0.5, vib: 0, vol: 0.2, skid: 1500 },
-  bike: { lo: 68, hi: 210, gears: 4, wave: 'sawtooth', sub: 'sawtooth', subRatio: 2.004, cutLo: 520, cutHi: 3000, putt: 0.35, puttRatio: 0.25, vib: 0, vol: 0.15, skid: 1700 },
+  kart: { sample: 1.3, synthMix: 0.35, lo: 46, hi: 150, gears: 1, wave: 'sawtooth', sub: 'square', subRatio: 0.5, cutLo: 320, cutHi: 1800, putt: 0.6, puttRatio: 0.5, vib: 0, vol: 0.2, skid: 1500 },
+  bike: { sample: 1.1, synthMix: 0.35, lo: 68, hi: 210, gears: 4, wave: 'sawtooth', sub: 'sawtooth', subRatio: 2.004, cutLo: 520, cutHi: 3000, putt: 0.35, puttRatio: 0.25, vib: 0, vol: 0.15, skid: 1700 },
   saucer: { lo: 170, hi: 400, gears: 1, wave: 'sine', sub: 'triangle', subRatio: 1.498, cutLo: 900, cutHi: 2600, putt: 0, puttRatio: 0, vib: 9, vol: 0.13, skid: 3200 },
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class EngineVoice {
-  constructor(ctx, dest, vehicleId, noiseBuffer, full = true) {
+  constructor(ctx, dest, vehicleId, noiseBuffer, full = true, sample = null) {
     const v = VOICES[vehicleId] || VOICES.kart;
     this.ctx = ctx; this.v = v; this.full = full;
     const t = ctx.currentTime;
@@ -32,9 +32,18 @@ export class EngineVoice {
     const subGain = ctx.createGain(); subGain.gain.value = 0.55;
     this.osc.connect(this.filter); this.sub.connect(subGain).connect(this.filter);
     this.nodes = [this.osc, this.sub];
+    // a recorded engine, sped up and slowed down with your speed (the alien ship stays electronic)
+    if (sample && v.sample) {
+      this.rec = ctx.createBufferSource(); this.rec.buffer = sample; this.rec.loop = true;
+      this.recGain = ctx.createGain(); this.recGain.gain.value = v.sample;
+      this.rec.connect(this.recGain).connect(this.out);
+      this.nodes.push(this.rec);
+      this.am.gain.value *= v.synthMix; // the made-up motor stays underneath for character
+      this.synthMix = v.synthMix;
+    }
     if (v.putt > 0) {
       this.lfo = ctx.createOscillator(); this.lfo.type = 'sine';
-      const depth = ctx.createGain(); depth.gain.value = v.putt;
+      const depth = ctx.createGain(); depth.gain.value = v.putt * (this.synthMix || 1);
       this.lfo.connect(depth).connect(this.am.gain);
       this.nodes.push(this.lfo);
     }
@@ -82,6 +91,7 @@ export class EngineVoice {
     if (s.boosting) rpm += 0.15;
     const f = (v.lo + (v.hi - v.lo) * rpm) * mul;
     this.osc.frequency.setTargetAtTime(f, t, 0.06);
+    if (this.rec) this.rec.playbackRate.setTargetAtTime(Math.max(0.3, f / 118), t, 0.06);
     this.sub.frequency.setTargetAtTime(f * v.subRatio, t, 0.06);
     if (this.lfo) this.lfo.frequency.setTargetAtTime(f * v.puttRatio, t, 0.06);
     const load = Math.max(s.gas, frac * 0.7);

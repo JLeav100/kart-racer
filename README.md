@@ -105,7 +105,7 @@ Then open http://localhost:8000 in Chrome.
 
 ## Sound and music
 
-Everything you hear is made live by the game: engines that rev with your speed (a buzzy go-kart, a motorcycle that
+Sound effects and music are free CC0 recordings from OpenGameArt (listed in [CREDITS.md](CREDITS.md)), mixed with sounds the game makes live: engines that rev with your speed (a buzzy go-kart, a motorcycle that
 shifts gears, a warbling alien ship), tire squeal when drifting, a sound for every item, a three-note countdown, lap and
 final-lap jingles, and original songs for the menu, Creakwood Manor and the podium. The music speeds up on the final lap.
 

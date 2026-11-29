@@ -1,8 +1,8 @@
 # Game sounds
 
-Every sound and song in Leavitt Lanes is made live by the game's code (`src/audio.js`,
-`src/music.js`, `src/engines.js`), so this folder can stay empty. Put a file here only to
-replace a built-in sound with a recording.
+Leavitt Lanes plays the recordings listed in `manifest.json` (all CC0, see `CREDITS.md`).
+Any sound without a file falls back to a version the game makes live (`src/audio.js`,
+`src/music.js`, `src/engines.js`), so deleting an entry never breaks anything.
 
 ## Swapping in a recorded sound
 
@@ -18,7 +18,10 @@ replace a built-in sound with a recording.
 }
 ```
 
-Several files for one sound are picked at random. Sound names are listed in `SYNTH` in
+Several files for one sound are picked at random. An entry can also be
+`{ "src": "sfx/x.mp3", "rate": 1.2, "vol": 0.8, "withSynth": true }` to change its pitch or
+volume, or to add the game's own extra layer on top. `"engine"` is a short engine loop that the
+game speeds up and slows down with each racer's speed. Sound names are listed in `SYNTH` in
 `src/audio.js` (for example `boost`, `slip`, `lasso`, `roar`, `stomp`, `go`, `finallap`).
 Songs: `menu`, `creakwood`, `podium`.
 
