@@ -115,6 +115,56 @@ export const CHARACTERS = [
       }
     },
   },
+  {
+    id: 'angel', name: 'Angel', emoji: '😇', color: '#fff6d8', accent: '#ffd23d',
+    build(g) {
+      g.add(mesh(new THREE.CylinderGeometry(0.24, 0.38, 0.65, 12), std('#ffffff'), 0, 0.32, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.29, 14, 10), std(SKIN), 0, 0.88, 0));
+      eyes(g, 0.92, 0.26, 0.1, 0.04);
+      g.add(mesh(new THREE.SphereGeometry(0.31, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), std('#f5c542'), 0, 0.92, -0.03));
+      const halo = mesh(new THREE.TorusGeometry(0.26, 0.04, 8, 24), basic('#ffe066'), 0, 1.35, 0);
+      halo.rotation.x = Math.PI / 2; g.add(halo);
+      for (const sd of [-1, 1]) {
+        const wing = mesh(new THREE.SphereGeometry(0.4, 12, 8), std('#ffffff', { emissive: '#40402a' }), sd * 0.38, 0.55, -0.3);
+        wing.scale.set(0.35, 1.1, 0.8);
+        wing.rotation.z = -sd * 0.5;
+        g.add(wing);
+      }
+    },
+  },
+  {
+    id: 'chicken', name: 'Chicken', emoji: '🐔', color: '#ffffff', accent: '#ff4d3d',
+    build(g) {
+      const body = mesh(new THREE.SphereGeometry(0.38, 14, 10), std('#ffffff'), 0, 0.35, 0);
+      body.scale.set(1, 1.05, 1.15); g.add(body);
+      g.add(mesh(new THREE.SphereGeometry(0.25, 14, 10), std('#ffffff'), 0, 0.88, 0.05));
+      eyes(g, 0.94, 0.25, 0.11, 0.04);
+      const beak = mesh(new THREE.ConeGeometry(0.08, 0.2, 8), std('#ffa21f'), 0, 0.85, 0.33);
+      beak.rotation.x = Math.PI / 2; g.add(beak);
+      g.add(mesh(new THREE.SphereGeometry(0.05, 8, 6), std('#ff3b30'), 0, 0.74, 0.28));
+      for (const [y, z] of [[1.12, 0.1], [1.15, 0], [1.11, -0.1]]) g.add(mesh(new THREE.SphereGeometry(0.07, 8, 6), std('#ff3b30'), 0, y, z));
+      for (const sd of [-1, 1]) {
+        const wing = mesh(new THREE.SphereGeometry(0.2, 10, 8), std('#f2f2f2'), sd * 0.36, 0.38, -0.02);
+        wing.scale.set(0.4, 0.8, 1.2); g.add(wing);
+      }
+    },
+  },
+  {
+    id: 'banana', name: 'Banana', emoji: '🍌', color: '#ffe135', accent: '#6b4a1f',
+    build(g) {
+      // a curved banana standing up in the seat (curve shows from behind), with a face
+      const yellow = std('#ffe135');
+      const body = mesh(new THREE.TorusGeometry(0.5, 0.19, 12, 24, Math.PI * 0.8), yellow, 0.3, 0.58, 0);
+      body.rotation.z = Math.PI * 0.6;
+      g.add(body);
+      g.add(mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.2, 8), std('#6b4a1f'), 0.17, 1.13, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.07, 8, 6), std('#4a3216'), 0.15, 0.08, 0));
+      eyes(g, 0.66, 0.17, 0.07, 0.04);
+      for (const e of g.children.slice(-2)) e.position.x -= 0.12;
+      const smile = mesh(new THREE.TorusGeometry(0.06, 0.014, 6, 12, Math.PI), basic('#3a2a10'), -0.12, 0.56, 0.18);
+      smile.rotation.z = Math.PI; g.add(smile);
+    },
+  },
 ];
 
 // ---- vehicles ----

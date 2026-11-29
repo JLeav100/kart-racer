@@ -8,9 +8,9 @@ import { buildRacer } from './roster.js';
 
 export const DRIFT_TIERS = [
   { time: 0, boost: 0, color: '#ffffff' },
-  { time: 0.8, boost: 0.6, color: '#3ee8ff' },   // level 1: teal sparks
-  { time: 1.7, boost: 1.05, color: '#ffd23d' },  // level 2: gold sparks
-  { time: 2.8, boost: 1.5, color: '#ff4fd8' },   // level 3: magenta sparks
+  { time: 0.6, boost: 0.6, color: '#3ee8ff' },   // level 1: teal sparks
+  { time: 1.3, boost: 1.0, color: '#ffd23d' },  // level 2: gold sparks
+  { time: 2.2, boost: 1.4, color: '#ff4fd8' },   // level 3: magenta sparks
 ];
 
 const NO_INPUT = { steer: 0, gas: 0, brake: 0, drift: false, item: false };
@@ -114,7 +114,7 @@ export class Kart {
     const grounded = this.y <= 0.0001;
     const driftPressed = ctl.drift && !this.driftHeldPrev;
     this.driftHeldPrev = ctl.drift;
-    if (driftPressed && grounded) this.vy = 4.2;
+    if (driftPressed && grounded) this.vy = 2.6; // small hop, just for feel
     if (ctl.drift && !this.drifting && Math.abs(ctl.steer) > 0.35 && this.speed > 9) {
       this.drifting = true;
       this.driftDir = Math.sign(ctl.steer);
@@ -128,22 +128,27 @@ export class Kart {
 
     // --- steering ---
     const absS = Math.abs(this.speed);
-    const sf = Math.min(1, absS / 5) * (1 - 0.22 * Math.min(1, absS / st.maxSpeed));
+    const lowSpeed = Math.min(1, absS / 5);
+    const sf = lowSpeed * (1 - 0.22 * Math.min(1, absS / st.maxSpeed));
     const dirSign = this.speed >= 0 ? 1 : -1;
     let turn;
     if (this.drifting) {
+      // Drifting always turns toward the drift side. The stick only changes
+      // how tight: pushed out = wide arc, pushed in = tight arc.
       const s = ctl.steer * this.driftDir; // -1 = wide, +1 = tight
-      turn = this.driftDir * st.turn * (0.72 + 0.5 * s);
+      turn = this.driftDir * st.turn * (0.85 + 0.6 * s);
       const before = this.driftTier;
       this.driftTime += dt * (0.8 + 0.4 * Math.max(0, s));
       if (this.driftTier > before) this.events.push('spark' + this.driftTier);
-      const targetLat = -this.driftDir * this.speed * 0.2;
+      // only a slight outward slide; the kart's angled nose sells the drift
+      const targetLat = -this.driftDir * this.speed * 0.05;
       this.lat += (targetLat - this.lat) * Math.min(1, 4 * dt);
     } else {
       turn = ctl.steer * st.turn;
       this.lat *= Math.exp(-st.grip * dt);
     }
-    this.heading -= turn * sf * dirSign * dt;
+    // drifts keep full turning power at top speed so they can hold the line
+    this.heading -= turn * (this.drifting ? lowSpeed : sf) * dirSign * dt;
     this.steerVis += ((this.drifting ? this.driftDir : ctl.steer) - this.steerVis) * Math.min(1, 10 * dt);
 
     // --- move ---
