@@ -54,6 +54,8 @@ section.cat .sub { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
 .acts button:focus-visible, .filters button:focus-visible, textarea:focus-visible { outline: 3px solid var(--pumpkin); outline-offset: 2px; }
 .acts button:disabled { opacity: .5; cursor: not-allowed; }
 textarea { font: 500 14px var(--body); width: 100%; box-sizing: border-box; min-height: 58px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--bg); color: var(--ink); resize: vertical; }
+.round { position: absolute; top: 10px; right: 10px; font: 800 12px var(--body); letter-spacing: .04em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; background: var(--pumpkin); color: #fff; }
+.card p.prev { color: var(--ink); font-size: 13px; font-style: italic; border-left: 3px solid var(--pumpkin); padding-left: 8px; }
 .later { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-top: 14px; }
 .later div { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; font-size: 14px; color: var(--muted); min-width: 0; }
 .later strong { color: var(--ink); display: block; }
@@ -68,7 +70,7 @@ dialog::backdrop { background: rgba(10, 6, 16, .8); }
 
 <header class="top wrap">
   <h1>Leavitt Lanes <span>Art Review</span></h1>
-  <p class="lede">First look at every racer, vehicle, item and Creakwood Manor piece, made with Meshy. Tap <b>Love it</b> or <b>Redo</b> on each one. With Redo, write what to change (kids' ideas welcome). Only approved art goes on to become a 3D model.</p>
+  <p class="lede">Every racer, vehicle, item and Creakwood Manor piece, made with Meshy. Round 2: the pieces marked <b>New try</b> were remade from your notes. Tap <b>Love it</b> or <b>Redo</b> on each one. With Redo, write what to change (kids' ideas welcome). Only approved art goes on to become a 3D model.</p>
 </header>
 <div class="strip"><div class="wrap">
   <div class="score"><span class="s-go"><b id="n-go">0</b>approved</span><span class="s-redo"><b id="n-redo">0</b>redo</span><span class="s-wait"><b id="n-wait">0</b>to review</span></div>
@@ -132,9 +134,10 @@ function render() {
 function card(a) {
   const c = el('article', 'card'); c.dataset.id = a.id;
   const box = el('div', 'img');
-  const img = el('img'); img.loading = 'lazy'; img.alt = a.name; img.src = 'concepts/' + a.category + '/' + a.id + '.jpg';
+  const img = el('img'); img.loading = 'lazy'; img.alt = a.name; img.src = 'concepts/' + a.category + '/' + a.id + '.jpg?v=' + (a.round || 1);
   img.addEventListener('click', () => { $('zoom-img').src = img.src; $('zoom-img').alt = a.name; $('zoom').showModal(); });
   box.append(img, el('span', 'badge', 'To review'));
+  if (a.round > 1) box.append(el('span', 'round', 'New try'));
   const body = el('div', 'body');
   const note = el('textarea'); note.id = 'note-' + a.id; note.placeholder = 'What should change? (optional)';
   note.setAttribute('aria-label', 'Notes for ' + a.name);
@@ -145,7 +148,7 @@ function card(a) {
   go.addEventListener('click', () => save(a.id, statusOf(a.id) === 'approved' ? 'wait' : 'approved', note.value));
   redo.addEventListener('click', () => { save(a.id, statusOf(a.id) === 'redo' ? 'wait' : 'redo', note.value); if (statusOf(a.id) !== 'redo') note.focus(); });
   acts.append(go, redo);
-  body.append(el('h3', null, a.name), el('p', null, a.what), note, acts);
+  body.append(el('h3', null, a.name), el('p', null, a.what), el('p', 'prev'), note, acts);
   c.append(box, body);
   paint(c, a.id);
   return c;
@@ -155,6 +158,8 @@ function paint(c, id) {
   const s = statusOf(id);
   c.classList.toggle('approved', s === 'approved'); c.classList.toggle('redo', s === 'redo');
   c.querySelector('.badge').textContent = s === 'approved' ? 'Approved' : s === 'redo' ? 'Redo' : 'To review';
+  const prev = c.querySelector('.prev'); const ln = reviews[id] && reviews[id].lastNote;
+  prev.textContent = ln ? 'Your last note: “' + ln + '”' : ''; prev.hidden = !ln;
   const note = c.querySelector('textarea');
   if (document.activeElement !== note) note.value = (reviews[id] && reviews[id].note) || '';
   c.querySelectorAll('.acts button').forEach((b) => { b.disabled = !db; });
@@ -187,6 +192,7 @@ async function save(id, status, note) {
   if (!db) return;
   const prev = reviews[id];
   reviews[id] = { status, note: note || '', at: new Date().toISOString() };
+  if (prev && prev.lastNote) reviews[id].lastNote = prev.lastNote;
   const c = document.querySelector('.card[data-id="' + CSS.escape(id) + '"]'); if (c) paint(c, id);
   counts(); applyFilter();
   if (pending[id]) await pending[id];

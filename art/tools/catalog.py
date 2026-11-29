@@ -140,7 +140,7 @@ for theme, track, props in [
   ('zombie', 'Zombie track', 'zombie spectators, spooky town, school bus, junkyard, zombie hand hazard, broken fences'),
   ('dinosaur', 'Dinosaur track', 'volcano, jungle plants, giant eggs, dinosaurs (long-neck, triceratops), lava hazard, rope bridge, fossils'),
 ]:
-    FUT.append(A('future-tracks', theme, track, 'Props come from the track design first. Likely: ' + props + '.', status='later'))
+    FUT.append(A('future-tracks', 'track-' + theme, track, 'Props come from the track design first. Likely: ' + props + '.', status='later'))
 
 OTHER = 'made-in-code'
 O = [
@@ -150,6 +150,101 @@ O = [
 ]
 
 ALL = C + V + I + U + H + FUT + O
+
+# ---- Round 2 (Jordan's review, 2026-11-29): cooler, less cute, less chubby; spookier haunted pieces ----
+STYLE2 = (" Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, "
+          "sleek athletic proportions (not chubby, not baby-faced), clean sculpted shapes, dramatic studio lighting with a "
+          "strong rim light, rich colors, still kid-appropriate. Single subject centered on a plain light grey background, "
+          "whole subject in view, three-quarter front angle, no text, no logos, no watermark.")
+SPOOKY = (" Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. "
+          "Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and "
+          "purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter "
+          "angle, no text, no logos, no watermark.")
+R2 = {
+ 'ghost': ('A cool ghost racer character for a kart racing game: sleek translucent pale-blue ghost with a sharp confident smirk, '
+           'glowing cyan eyes, a long wispy flowing tail, wearing aviator racing goggles and a long tattered dark scarf blowing back.', STYLE2),
+ 'cowboy': ('A cool cowboy racer character for a kart racing game: tall lean rugged young cowboy with a dark wide-brim hat tipped low, '
+            'a confident half smile, black bandana around his neck, worn brown leather duster coat, gold star badge, '
+            'spurred boots, thumbs hooked in his belt, full body standing pose.', STYLE2),
+ 'cowgirl': ('A cool cowgirl racer character for a kart racing game: tall athletic cowgirl with a red hat, long auburn braid, '
+             'a sly confident grin, fringed brown suede jacket over a black top, red bandana, dark jeans and tall red boots '
+             'with silver stars, hand on hip, full body standing pose.', STYLE2),
+ 'frankie': ('A grumpy patchwork monster racer character for a kart racing game, our own design: big hulking monster with grey-green skin, '
+             'heavy brow and big square jaw, a grumpy scowl but lovable eyes, visible stitched seams across his forehead and hands, '
+             'shaggy black hair, small copper electrodes on his temples, a too-tight dark wool jacket with short sleeves, '
+             'heavy black boots, full body standing pose.', STYLE2),
+ 'bride': ('A monster bride racer character for a kart racing game, our own design: tall slender patchwork monster lady with '
+           'pale blue-grey skin and neat stitched seams on her arms and cheek, tall wild hair piled up high in a messy bun with one '
+           'lavender streak, dark lips, a raised eyebrow, a tattered white wedding gown with a torn veil, still lovable, '
+           'full body standing pose.', STYLE2),
+ 'angel-girl': ('A cool angel girl racer character for a kart racing game: slim teenage angel girl with large white feathered wings '
+                'spread wide, a glowing golden halo, long golden hair blowing back, confident smile, white and gold sporty racing '
+                'jacket, white sneakers, full body standing pose.', STYLE2),
+ 'angel-boy': ('A cool angel boy racer character for a kart racing game: slim teenage angel boy with large white feathered wings '
+               'spread wide, a glowing golden halo, messy light brown hair, confident grin, white and gold sporty racing jacket, '
+               'white sneakers, full body standing pose.', STYLE2),
+ 'banana': ('A cool banana racer character for a kart racing game: a standing ripe yellow banana with a confident sly face and '
+            'narrowed eyes, thin black arms and black legs, white cartoon gloves, black sneakers, brown stem on top, full body.', STYLE2),
+ 'batsy': ('A creepy rescue bat creature for a kart racing game: dark purple-black bat with big leathery ragged wings spread wide, '
+           'glowing yellow eyes, pointed ears, sharp little fangs, a sly grin, flying pose. Creepy but kid-appropriate.', SPOOKY),
+ 'item-box': None,  # Jordan picked the bubble image for the item you drive through
+ 'shield': ('Power-up item for a kart racing game: a glowing golden hexagon energy shield, a curved honeycomb force field panel with '
+            'bright gold edges and a shining star emblem in the center, crackling with light. Not a bubble.', STYLE2),
+ 'rocket': ('Power-up item for a kart racing game: a sleek red and white cartoon rocket seen from the side, pointing up and to the right, '
+            'with three fins at its tail and a bright orange-yellow flame shooting straight out of the nozzle at the bottom of its tail.', STYLE2),
+ 'trex': ('A Tyrannosaurus rex for a kart racing game: a realistic-looking but stylized T-rex with natural dinosaur proportions, '
+          'dark green and brown scaly skin, powerful legs mid-stomp, huge jaws open in a roar, small arms, long heavy tail, full body. '
+          'Not cute.', STYLE2),
+ 'swap': ('Power-up item for a kart racing game, very bold and easy to see from far away: two thick glowing arrows, one bright '
+          'electric blue and one hot pink, curving around each other in a tight circle, with a strong white glow and a dark outline.', STYLE2),
+ 'logo': ('Game logo for a kart racing game, the words "Leavitt Lanes" in bold, sleek, slanted racing letters made of glowing neon '
+          'tubes, hot pink and electric cyan neon with a bright glow, a neon checkered flag and a speed-line swoosh, on a plain '
+          'very dark navy background, no other text.', ''),
+ 'armchair': ('A haunted armchair for a haunted house track in a kart racing game: tall tattered dark red velvet wingback armchair '
+              'with torn fabric and stuffing poking out, claw-shaped wooden feet, two glowing green eyes in the shadows of the '
+              'backrest, a few cobwebs.', SPOOKY),
+ 'chandelier': ('A Victorian chandelier for a haunted house track in a kart racing game: ornate tarnished black iron and bronze '
+                'Victorian chandelier with curling arms, dripping white candles with flickering flames, draped in thick cobwebs '
+                'with a small spider, hanging from a heavy chain.', SPOOKY),
+ 'portrait': ('A haunted portrait for a haunted house track in a kart racing game: an old cracked gold frame holding a dark, gloomy '
+              'painting of a stern pale old nobleman with hollow shadowy eyes that glow faintly, dusty and cobwebbed.', SPOOKY),
+ 'peekaboo-ghost': ('A spooky ghost for a haunted house track in a kart racing game: tall wispy tattered grey-white sheet ghost '
+                    'reaching forward with long thin arms, dark hollow eyes and a wide open dark mouth wailing "boo", faint '
+                    'green glow, ragged trailing edges.', SPOOKY),
+ 'clock-face': ('A haunted clock face for a haunted house track in a kart racing game: a big cracked round clock face with sharp '
+                'spiky black hands, eerie green glow behind the face, the frame made of twisted dark wood with carved bat wings and '
+                'a small skull at the top.', SPOOKY),
+ 'cuckoo': ('A ghost cuckoo for a haunted house track in a kart racing game: a skeletal ghostly cuckoo bird made of glowing green mist '
+            'with a sharp cracked beak wide open shrieking, hollow glowing eyes, bursting out of a broken little clock door on a '
+            'rusty spring.', SPOOKY),
+ 'chimney': ('A haunted chimney for a haunted house track in a kart racing game: a tall crooked crumbling black brick chimney leaning '
+             'to one side, cracks with a faint green glow inside, thick swirling dark smoke curling out like reaching ghostly hands.', SPOOKY),
+ 'boo-moon': ('A spooky full moon for a haunted house track in a kart racing game: a huge pale glowing full moon with dark craters, '
+              'wisps of dark cloud drifting across it and a few bat silhouettes flying in front, on a dark navy night sky.', SPOOKY),
+ 'popping-grave': ('A haunted gravestone for a kart racing game: a cracked crooked old grey tombstone bursting up out of the ground, '
+                   'dirt and pebbles flying, eerie green light shining from the cracks, moss and a little ivy.', SPOOKY),
+ 'gravestones': ('Graveyard props for a haunted house track in a kart racing game: three old crooked cracked tombstones of different '
+                 'shapes with moss, one with a stone cross, and a section of rusty black iron fence with sharp spikes, low green fog.', SPOOKY),
+ 'spooky-tree': ('A haunted tree for a haunted house track in a kart racing game: a twisted dead black tree with long gnarled '
+                 'claw-like branches, no leaves, a hollow in the trunk shaped like a frowning face with faint glowing eyes.', SPOOKY),
+ 'wisp': ('A will-o-wisp for a haunted house track in a kart racing game: a glowing blue-white flame spirit orb with a little sad face, '
+          'droopy eyes and a frown, a wispy curling tail, sparkles around it.', SPOOKY),
+}
+for a in list(ALL):
+    if a['id'] == 'angel':
+        i = ALL.index(a)
+        ALL[i:i+1] = [A(CHAR,'angel-girl','Angel (girl)','Racer. Angel, girl option.'), A(CHAR,'angel-boy','Angel (boy)','Racer. Angel, boy option.')]
+for a in ALL:
+    if a['id'] in R2:
+        a['round'] = 2
+        if R2[a['id']] is None:
+            a['prompt'] = None; a['note'] = 'Uses the round 1 bubble image, as Jordan picked.'
+        else:
+            a['prompt'] = R2[a['id']][0] + R2[a['id']][1]
+for a in ALL:
+    if a['id'] == 'shield': a['what'] = 'Item: you can\'t be slowed for a few seconds.'
+    if a['id'] == 'item-box': a['name'] = 'Item Bubble'; a['what'] = 'Pickup on the road. Drive through it to get a random item.'
+    if a['id'] == 'boo-moon': a['name'] = 'Spooky Moon'
 if __name__ == '__main__':
     out = os.path.join(os.path.dirname(__file__), '..', 'catalog.json')
     json.dump(ALL, open(out, 'w'), indent=1)
