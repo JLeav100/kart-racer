@@ -150,6 +150,8 @@ O = [
 ]
 
 ALL = C + V + I + U + H + FUT + O
+for _v in ('manor-a','manor-b','mausoleum-a','mausoleum-b'):
+    ALL.append(A(HH, _v, ('Manor' if _v.startswith('manor') else 'Mausoleum') + ' option ' + _v[-1].upper(), 'Spookier redo, pick one.', status='round3'))
 
 # ---- Round 2 (Jordan's review, 2026-11-29): cooler, less cute, less chubby; spookier haunted pieces ----
 STYLE2 = (" Stylized 3D render in the look of a modern animated action-adventure film: cool and confident, a bit edgy, "
@@ -227,6 +229,18 @@ R2 = {
                  'shapes with moss, one with a stone cross, and a section of rusty black iron fence with sharp spikes, low green fog.', SPOOKY),
  'spooky-tree': ('A haunted tree for a haunted house track in a kart racing game: a twisted dead black tree with long gnarled '
                  'claw-like branches, no leaves, a hollow in the trunk shaped like a frowning face with faint glowing eyes.', SPOOKY),
+ 'manor-a': ('A haunted Victorian mansion for a haunted house track in a kart racing game: tall crooked dark grey-purple wooden manor on a hill, '
+             'broken shutters, sagging pointed roofs and a tall clock tower, a few windows glowing sickly green and yellow, the big front door '
+             'shaped like a dark gaping mouth with jagged wooden teeth, dead vines climbing the walls, bats circling the tower, gloomy night.', SPOOKY),
+ 'manor-b': ('A creepy haunted mansion for a haunted house track in a kart racing game: a tall gothic manor in black and deep purple with spiky '
+             'towers, cracked walls, two round upper windows glowing eerie green like watching eyes, a huge arched front doorway like a '
+             'menacing open mouth with fang-like boards, twisted dead trees beside it, thin fog at the base.', SPOOKY),
+ 'mausoleum-a': ('A creepy stone mausoleum for a haunted house track in a kart racing game: an old cracked dark grey stone tomb with weathered '
+                 'columns, a stone gargoyle on the pointed roof, a heavy iron door left slightly open with eerie green light spilling out, '
+                 'moss, ivy and cobwebs, on a small muddy island with dead reeds and dark bog water.', SPOOKY),
+ 'mausoleum-b': ('A haunted crypt for a haunted house track in a kart racing game: a gothic black stone mausoleum with a tall spire, carved skull '
+                 'above the doorway, rusted iron gates, glowing purple-green mist pouring from inside, crooked gravestones around it, on a '
+                 'small island in a murky swamp with dead trees.', SPOOKY),
  'wisp': ('A will-o-wisp for a haunted house track in a kart racing game: a glowing blue-white flame spirit orb with a little sad face, '
           'droopy eyes and a frown, a wispy curling tail, sparkles around it.', SPOOKY),
 }

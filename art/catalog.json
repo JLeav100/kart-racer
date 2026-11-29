@@ -539,5 +539,45 @@
   "prompt": null,
   "status": "code",
   "aspect": "1:1"
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "manor-a",
+  "name": "Manor option A",
+  "what": "Spookier redo, pick one.",
+  "prompt": "A haunted Victorian mansion for a haunted house track in a kart racing game: tall crooked dark grey-purple wooden manor on a hill, broken shutters, sagging pointed roofs and a tall clock tower, a few windows glowing sickly green and yellow, the big front door shaped like a dark gaping mouth with jagged wooden teeth, dead vines climbing the walls, bats circling the tower, gloomy night. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "round3",
+  "aspect": "1:1",
+  "round": 2
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "manor-b",
+  "name": "Manor option B",
+  "what": "Spookier redo, pick one.",
+  "prompt": "A creepy haunted mansion for a haunted house track in a kart racing game: a tall gothic manor in black and deep purple with spiky towers, cracked walls, two round upper windows glowing eerie green like watching eyes, a huge arched front doorway like a menacing open mouth with fang-like boards, twisted dead trees beside it, thin fog at the base. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "round3",
+  "aspect": "1:1",
+  "round": 2
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "mausoleum-a",
+  "name": "Mausoleum option A",
+  "what": "Spookier redo, pick one.",
+  "prompt": "A creepy stone mausoleum for a haunted house track in a kart racing game: an old cracked dark grey stone tomb with weathered columns, a stone gargoyle on the pointed roof, a heavy iron door left slightly open with eerie green light spilling out, moss, ivy and cobwebs, on a small muddy island with dead reeds and dark bog water. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "round3",
+  "aspect": "1:1",
+  "round": 2
+ },
+ {
+  "category": "creakwood-manor",
+  "id": "mausoleum-b",
+  "name": "Mausoleum option B",
+  "what": "Spookier redo, pick one.",
+  "prompt": "A haunted crypt for a haunted house track in a kart racing game: a gothic black stone mausoleum with a tall spire, carved skull above the doorway, rusted iron gates, glowing purple-green mist pouring from inside, crooked gravestones around it, on a small island in a murky swamp with dead trees. Spooky Halloween mood: eerie, creepy and mysterious but kid-appropriate (no gore), not cute, not smiling sweetly. Stylized 3D render like a modern animated spooky family film, clean sculpted shapes, moody lighting with green and purple rim light, single subject centered on a plain light grey background, whole subject in view, three-quarter angle, no text, no logos, no watermark.",
+  "status": "round3",
+  "aspect": "1:1",
+  "round": 2
  }
 ]
