@@ -398,6 +398,7 @@ class Game {
         k.gasIn = raw.gasAmt;
         ctl = k.assist ? assistControl(k, track, r) : r;
       } else {
+        if (k.isHuman) k.gasIn = 0.6; // the computer drives after the finish
         ctl = cpuControl(k, track, this.raceTime);
         if (!k.isHuman) {
           const ahead = k.progress - bestHuman;
@@ -528,7 +529,7 @@ class Game {
             if (e === 'use:oil') sfx.play('oil', k);
             sfx.voice(k, 'item', 0.6);
           }
-          else if (e.startsWith('msg:')) { if (e === 'msg:Yee-haw!') sfx.play('crack', k); this.flash(k, e.slice(4), 1.3); }
+          else if (e.startsWith('msg:')) { this.flash(k, e.slice(4), 1.3); }
           else if (e.startsWith('spark')) { sfx.play(e, k); this.input.rumble(k.deviceId, 0.1, 0.4, 60); }
         }
       }
@@ -665,7 +666,7 @@ class Game {
       this.soundPanel = null; $('sound').classList.add('hidden'); sfx.play('back');
       if (this.paused && this.state === 'race') $('pause').classList.remove('hidden');
     };
-    if (!inp.isConnected(id) || inp.pressed(id, 'back') || inp.pressed(id, 'sound') || inp.pressed(id, 'start')) { close(); return true; }
+    if (!inp.isConnected(id) || inp.pressed(id, 'back') || inp.pressed(id, 'sound') || inp.anyPressed('start') || inp.anyPressed('sound')) { close(); return true; }
     if (inp.pressed(id, 'up')) { p.row = (p.row + rows - 1) % rows; sfx.play('select'); }
     if (inp.pressed(id, 'down')) { p.row = (p.row + 1) % rows; sfx.play('select'); }
     const step = inp.pressed(id, 'left') ? -1 : inp.pressed(id, 'right') ? 1 : 0;

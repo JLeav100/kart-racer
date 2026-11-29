@@ -38,8 +38,12 @@ export const saveVoice = (racer, line, data) => run('readwrite', (s) => s.put(da
 export const deleteVoice = (racer, line) => run('readwrite', (s) => s.delete(racer + '/' + line));
 
 export async function loadRecordedVoices() {
-  const keys = await run('readonly', (s) => s.getAllKeys());
-  const vals = await run('readonly', (s) => s.getAll());
+  let keys, vals;
+  await run('readonly', (s) => {
+    const k = s.getAllKeys(), v = s.getAll();
+    k.onsuccess = () => { keys = k.result; };
+    v.onsuccess = () => { vals = v.result; };
+  });
   return (keys || []).map((key, i) => {
     const [racer, line] = String(key).split('/');
     return { racer, line, data: vals[i] };

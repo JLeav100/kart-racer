@@ -89,6 +89,7 @@ export class Sfx {
     this.applySettings();
     this.loadFiles();
     if (this.pendingMusic) { const m = this.pendingMusic; this.pendingMusic = null; this.playMusic(m); }
+    if (this.engineHumans) this.startEngines(this.engineHumans); // sound turned on mid-race
   }
 
   // ---------- settings ----------
@@ -137,12 +138,11 @@ export class Sfx {
   async loadRecorded() {
     try {
       const rec = await loadRecordedVoices();
+      const fresh = new Map();
       for (const { racer, line, data } of rec) {
-        try {
-          const b = await this.ctx.decodeAudioData(data.slice(0));
-          this.voiceBuffers.set(racer + '/' + line, [b]);
-        } catch (e) { /* skip a broken clip */ }
+        try { fresh.set(racer + '/' + line, [await this.ctx.decodeAudioData(data.slice(0))]); } catch (e) { /* skip a broken clip */ }
       }
+      this.recordedVoices = fresh; // replaces the old set, so deleted lines go away
     } catch (e) { /* no recordings */ }
   }
   reloadVoices() { if (this.ctx) this.loadRecorded(); }
@@ -167,14 +167,14 @@ export class Sfx {
   }
 
   // ---------- playing a sound ----------
-  out(k, vol = 1) {
+  out(k, vol = 1, hold = 0) {
     const ctx = this.ctx, p = this.who(k);
     const g = ctx.createGain(); g.gain.value = vol * p.gain;
     if (ctx.createStereoPanner && p.pan) {
       const pn = ctx.createStereoPanner(); pn.pan.value = p.pan;
       g.connect(pn).connect(this.sfxBus);
     } else g.connect(this.sfxBus);
-    setTimeout(() => { try { g.disconnect(); } catch (e) { /* gone */ } }, 4000);
+    setTimeout(() => { try { g.disconnect(); } catch (e) { /* gone */ } }, 4000 + (hold || 0) * 1000);
     return g;
   }
 
@@ -190,7 +190,7 @@ export class Sfx {
       const s = this.ctx.createBufferSource();
       s.buffer = files[Math.floor(Math.random() * files.length)];
       s.playbackRate.value = rand(0.96, 1.04);
-      s.connect(this.out(k, vol)); s.start();
+      s.connect(this.out(k, vol, s.buffer.duration)); s.start();
       return;
     }
     const fn = SYNTH[name];
@@ -201,7 +201,8 @@ export class Sfx {
   voice(k, line, chance = 1) {
     if (!this.ready) return false;
     const racer = k.character ? k.character.id : k.id;
-    const clips = this.voiceBuffers.get(racer + '/' + line);
+    const key = racer + '/' + line;
+    const clips = (this.recordedVoices && this.recordedVoices.get(key)) || this.voiceBuffers.get(key);
     if (!clips || !clips.length || Math.random() > chance) return false;
     const now = this.ctx.currentTime;
     const ck = k.playerIndex ?? racer;
@@ -236,6 +237,7 @@ export class Sfx {
     this.paused = on;
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    this.musicDuck.gain.cancelScheduledValues(t);
     this.musicDuck.gain.setTargetAtTime(on ? 0.35 : 1, t, 0.1);
     this.engineBus.gain.setTargetAtTime(on ? 0 : 1, t, 0.05);
   }
@@ -244,6 +246,7 @@ export class Sfx {
   // Each player hears their own ride, plus the nearest other ride of each kind.
   startEngines(humans) {
     this.stopEngines();
+    this.engineHumans = humans;
     if (!this.ctx) return;
     this.engineBus.gain.setTargetAtTime(1, this.ctx.currentTime, 0.05);
     this.engines = humans.map((k) => ({
@@ -253,6 +256,7 @@ export class Sfx {
     }));
   }
   stopEngines() {
+    this.engineHumans = null;
     for (const e of this.engines) { e.own.stop(); for (const v of Object.values(e.near)) v.stop(); }
     this.engines = [];
   }

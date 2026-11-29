@@ -100,14 +100,17 @@
   async function startRec(line) {
     audio().resume();
     try {
-      stream ||= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    } catch (err) { say('The microphone is blocked. Allow it in the address bar, then try again.'); return; }
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (err) {
+      say(err && err.name === 'NotFoundError' ? 'No microphone found. Plug one in and try again.' : 'The microphone is blocked. Allow it in the address bar, then try again.');
+      return;
+    }
     const chunks = [];
-    rec = new MediaRecorder(stream);
+    try { rec = new MediaRecorder(stream); } catch (err) { say('This browser can\'t record. Try Chrome.'); micOff(); return; }
     rec.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
     rec.onstop = async () => {
       const r = racer, l = recLine;
-      recLine = null; clearTimeout(stopTimer);
+      recLine = null; clearTimeout(stopTimer); micOff(); draw();
       try {
         const buf = await audio().decodeAudioData(await new Blob(chunks).arrayBuffer());
         const wav = toWav(cleanUp(buf));
@@ -124,6 +127,8 @@
     draw();
   }
   function stopRec() { if (rec && rec.state === 'recording') rec.stop(); }
+  // turn the microphone off between recordings (so the Mac's mic light goes out)
+  function micOff() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
 
   // Trim the quiet bits at each end, make it nice and loud, mono 22 kHz.
   function cleanUp(buf) {
