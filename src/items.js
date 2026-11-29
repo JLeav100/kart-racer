@@ -67,15 +67,15 @@ export class ItemBoxes {
   constructor(scene, track) {
     this.boxes = [];
     const geo = new THREE.OctahedronGeometry(0.9, 0);
-    const hw = track.halfWidth;
     for (const at of track.def.itemRows || []) {
+      const hw = track.halfWidthAt(track.idx(at));
       for (const f of [-0.6, -0.2, 0.2, 0.6]) {
         const p = track.pointAt(at, f * hw);
         const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#6a2cff', emissiveIntensity: 0.6, transparent: true, opacity: 0.9, roughness: 0.2 });
         const m = new THREE.Mesh(geo, mat);
-        m.position.set(p.x, 1.4, p.z);
+        m.position.set(p.x, p.y + 1.4, p.z);
         scene.add(m);
-        this.boxes.push({ mesh: m, x: p.x, z: p.z, respawn: 0, hue: Math.random() });
+        this.boxes.push({ mesh: m, x: p.x, y: p.y, z: p.z, respawn: 0, hue: Math.random() });
       }
     }
   }
@@ -87,11 +87,11 @@ export class ItemBoxes {
         b.mesh.visible = b.respawn <= 0;
       }
       b.mesh.rotation.y = time * 1.5;
-      b.mesh.position.y = 1.4 + Math.sin(time * 2 + b.hue * 6) * 0.25;
+      b.mesh.position.y = b.y + 1.4 + Math.sin(time * 2 + b.hue * 6) * 0.25;
       b.mesh.material.emissive.setHSL((time * 0.2 + b.hue) % 1, 0.9, 0.45);
       if (b.respawn > 0) continue;
       for (const k of karts) {
-        if ((k.x - b.x) ** 2 + (k.z - b.z) ** 2 < 2.2 * 2.2) {
+        if ((k.x - b.x) ** 2 + (k.z - b.z) ** 2 < 2.2 * 2.2 && Math.abs(k.groundY + k.y - b.y) < 3) {
           b.respawn = 3;
           b.mesh.visible = false;
           if (!k.item) {
