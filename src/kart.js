@@ -1,4 +1,6 @@
-// Arcade kart handling. Everything is on a flat ground plane (x, z).
+// Arcade kart handling. Steering and speed work on the ground plane (x, z);
+// height follows the road (hills, bridges, jumps). `y` is the height above
+// the road surface (0 = on the road) and `groundY` is the road's height.
 // heading = angle where forward is (sin h, cos h); right is (-cos h, sin h).
 // Steering +1 means right.
 
@@ -33,6 +35,8 @@ export class Kart {
 
   reset() {
     this.x = 0; this.z = 0; this.y = 0; this.vy = 0;
+    this.groundY = 0; this.groundOk = false; this.airTime = 0;
+    this.pitch = 0; this.roll = 0;
     this.heading = 0; this.speed = 0; this.lat = 0;
     this.vx = 0; this.vz = 0;
     this.drifting = false; this.driftDir = 0; this.driftTime = 0; this.driftHeldPrev = false;
@@ -49,8 +53,9 @@ export class Kart {
     this.reset();
     const p = track.pointAt(dist, lateral);
     this.x = p.x; this.z = p.z; this.heading = p.heading;
-    const pr = track.project(this.x, this.z);
+    const pr = track.project(this.x, this.z, p.index);
     this.trackIndex = pr.index; this.trackDist = pr.dist; this.trackLateral = pr.lateral;
+    this.groundY = p.y; this.groundOk = true;
     this.progress = dist; // negative: behind the start line
   }
 
@@ -152,24 +157,55 @@ export class Kart {
     this.vz = ch * this.speed + sh * this.lat;
     this.x += this.vx * dt;
     this.z += this.vz * dt;
-    this.y += this.vy * dt;
-    this.vy -= 22 * dt;
-    if (this.y < 0) { this.y = 0; this.vy = 0; }
 
     this.collideWithTrack(track);
+    this.followGround(track, dt);
+  }
+
+  // Height: the kart flies with gravity and lands on the road. When the road
+  // drops away faster than gravity pulls (a crest or a jump lip), you get air.
+  followGround(track, dt) {
+    let g = track.groundAt(this.trackDist, this.trackLateral);
+    const hole = !isFinite(g);
+    if (hole) g = track.centerY(this.trackDist);
+    const gv = this.groundOk ? (g - this.groundY) / dt : 0; // how fast the road under us moves up/down
+    const abs = this.groundY + this.y + this.vy * dt;
+    this.vy -= 22 * dt;
+    this.groundY = g; this.groundOk = true;
+    this.y = abs - g;
+    if (!hole && this.y <= 0.05 && this.y > -2.5 && this.vy <= gv + 0.5) {
+      if (this.airTime > 0.35) this.events.push('land');
+      this.y = 0;
+      this.vy = Math.max(-15, Math.min(15, gv));
+      this.airTime = 0;
+    } else {
+      this.airTime += dt;
+    }
+    // tilt with the road (used for the model)
+    const i = track.wrap(this.trackIndex);
+    const fdot = Math.sin(this.heading) * track.tx[i] + Math.cos(this.heading) * track.tz[i];
+    const slope = track.slope[i];
+    const side = (track.groundAt(this.trackDist, this.trackLateral + 1) - track.groundAt(this.trackDist, this.trackLateral - 1)) / 2;
+    if (this.y < 0.3 && isFinite(side)) {
+      this.pitch = -Math.atan(slope * fdot);
+      this.roll = -Math.atan(side * fdot);
+    }
   }
 
   collideWithTrack(track) {
     const p = track.project(this.x, this.z, this.trackIndex);
     this.trackIndex = p.index;
-    const lim = track.wallOffset - this.stats.radius;
+    const lim = track.wallOffsetAt(p.index) - this.stats.radius;
     if (Math.abs(p.lateral) > lim) {
       const sgn = Math.sign(p.lateral);
       const over = Math.abs(p.lateral) - lim;
       const nx = -p.tz * sgn, nz = p.tx * sgn; // points out of the track
       this.x -= nx * over; this.z -= nz * over;
       const vn = this.vx * nx + this.vz * nz;
-      if (vn > 0) {
+      if (track.gap[track.wrap(p.index)]) {
+        // over a jump gap the side walls only keep you lined up: no speed lost in the air
+        if (vn > 0) { this.vx -= nx * vn; this.vz -= nz * vn; this.lat *= 0.5; }
+      } else if (vn > 0) {
         this.vx -= nx * vn * 1.3; this.vz -= nz * vn * 1.3;
         const sh = Math.sin(this.heading), ch = Math.cos(this.heading);
         this.speed = (this.vx * sh + this.vz * ch) * 0.95;
@@ -184,7 +220,7 @@ export class Kart {
       p.lateral = sgn * lim;
     }
     this.trackLateral = p.lateral;
-    this.offroad = Math.abs(p.lateral) > track.halfWidth + track.curbWidth * 0.6;
+    this.offroad = !track.gap[track.wrap(p.index)] && Math.abs(p.lateral) > track.halfWidthAt(p.index) + track.curbWidth * 0.6;
 
     let d = p.dist - this.trackDist;
     if (d > track.length / 2) d -= track.length;
@@ -201,8 +237,11 @@ export class Kart {
     const m = this.model;
     const st = this.stats;
     const bob = st.hover ? st.hover + Math.sin(time * 3 + this.x) * 0.12 : 0;
-    m.root.position.set(this.x, this.y + bob, this.z);
+    m.root.position.set(this.x, this.groundY + this.y + bob, this.z);
+    m.root.rotation.order = 'YXZ';
     m.root.rotation.y = this.heading;
+    m.root.rotation.x += (this.pitch - m.root.rotation.x) * Math.min(1, 10 * dt);
+    m.root.rotation.z += (this.roll - m.root.rotation.z) * Math.min(1, 10 * dt);
     m.body.rotation.y = this.drifting ? -this.driftDir * 0.38 : 0;
     m.body.rotation.z = this.steerVis * st.lean * Math.min(1, Math.abs(this.speed) / 10);
     m.body.rotation.x = -Math.min(0.06, Math.max(-0.06, this.vy * 0.02));

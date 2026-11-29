@@ -9,6 +9,7 @@ import { Kart } from './kart.js';
 import { cpuControl, assistControl } from './ai.js';
 import { BoostPads, ItemBoxes, ITEMS, useItem } from './items.js';
 import { Sfx } from './audio.js';
+import { TrackRuntime } from './trackfx.js';
 
 const STEP = 1 / 120;
 const MAX_PLAYERS = 4;
@@ -36,13 +37,14 @@ class ChaseCam {
     this.yaw += d * Math.min(1, (k.drifting ? 4.5 : 6) * dt);
     const dist = 7.2, h = 3.1;
     const tx = k.x - Math.sin(this.yaw) * dist, tz = k.z - Math.cos(this.yaw) * dist;
-    if (!this.ready) { this.pos.set(tx, h, tz); this.ready = true; }
+    if (!this.ready) { this.pos.set(tx, h + k.groundY, tz); this.ready = true; }
     const r = Math.min(1, 12 * dt);
     this.pos.x += (tx - this.pos.x) * r;
     this.pos.z += (tz - this.pos.z) * r;
-    this.pos.y += (h + k.y * 0.5 - this.pos.y) * r;
+    const ky = k.groundY + Math.max(k.y, -6);
+    this.pos.y += (h + ky - this.pos.y) * Math.min(1, 8 * dt);
     this.cam.position.copy(this.pos);
-    this.cam.lookAt(k.x + Math.sin(this.yaw) * 4, 1.1 + k.y * 0.3, k.z + Math.cos(this.yaw) * 4);
+    this.cam.lookAt(k.x + Math.sin(this.yaw) * 4, ky + 1.1, k.z + Math.cos(this.yaw) * 4);
     const targetFov = 68 + Math.max(0, k.speed) * 0.18 + (k.boostTime > 0 ? 8 : 0);
     this.fov += (targetFov - this.fov) * Math.min(1, 4 * dt);
     if (Math.abs(this.cam.fov - this.fov) > 0.01) { this.cam.fov = this.fov; this.cam.updateProjectionMatrix(); }
@@ -65,6 +67,7 @@ class Game {
     this.scene = buildTrackScene(this.track);
     this.pads = new BoostPads(this.scene, this.track);
     this.boxes = new ItemBoxes(this.scene, this.track);
+    this.fx = new TrackRuntime(this.scene, this.track);
 
     this.slots = [null, null, null, null];
     this.cpuCount = 4;
@@ -205,9 +208,10 @@ class Game {
 
     // lobby camera: in front of the start line, looking back at the racers
     const p = this.track.pointAt(8, Math.sin(this.time * 0.4) * 1.5);
-    this.lobbyCam.position.set(p.x, 2.4, p.z);
+    this.lobbyCam.position.set(p.x, p.y + 2.4, p.z);
     const q = this.track.pointAt(-6, 0);
-    this.lobbyCam.lookAt(q.x, -0.6, q.z);
+    this.lobbyCam.lookAt(q.x, q.y - 0.6, q.z);
+    this.fx.animate(dt, this.time, 0, [], []);
     for (const k of this.lobbyKarts) if (k) k.syncModel(dt, this.time);
 
     this.drawLobby(allReady);
@@ -273,8 +277,9 @@ class Game {
       k.placeOnGrid(track, -8 - row * 7 - col * 3, col ? 3.6 : -3.6);
       k.itemPrev = false;
       const marker = new THREE.Mesh(new THREE.CircleGeometry(4.5, 20).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: k.isHuman ? PLAYER_COLORS[k.playerIndex] : k.character.color, fog: false }));
+        new THREE.MeshBasicMaterial({ color: k.isHuman ? PLAYER_COLORS[k.playerIndex] : k.character.color, fog: false, depthTest: false }));
       marker.position.y = 3;
+      marker.renderOrder = 10;
       marker.layers.set(MARKER_LAYER);
       k.model.root.add(marker);
       this.scene.add(k.model.root);
@@ -288,6 +293,7 @@ class Game {
     this.state = 'race';
     this.paused = false;
     for (const b of this.boxes.boxes) { b.respawn = 0; b.mesh.visible = true; }
+    this.fx.reset();
     this.renderer.setPixelRatio(this.humans.length > 2 ? 1 : Math.min(devicePixelRatio, 1.5));
     this.renderer.setSize(innerWidth, innerHeight);
     this.buildHud();
@@ -352,10 +358,12 @@ class Game {
     const L = track.length;
     const laps = track.def.laps;
 
+    this.fx.preStep(this.raceTime);
     let bestHuman = -Infinity;
     for (const h of this.humans) bestHuman = Math.max(bestHuman, h.progress);
 
     for (const k of this.karts) {
+      if (this.fx.isCarried(k)) continue;
       let ctl;
       if (k.isHuman && !k.finished) {
         const raw = this.input.state(k.deviceId);
@@ -374,6 +382,7 @@ class Game {
       this.pads.check(k);
     }
 
+    this.fx.step(dt, this.raceTime, this.karts);
     this.collideKarts();
     this.boxes.update(dt, this.raceTime, this.karts, (k) => { if (k.isHuman) this.sfx.pickup(); });
 
@@ -420,6 +429,8 @@ class Game {
     for (let i = 0; i < ks.length; i++) {
       for (let j = i + 1; j < ks.length; j++) {
         const a = ks[i], b = ks[j];
+        if (a.ghostTime > 0 || b.ghostTime > 0 || this.fx.isCarried(a) || this.fx.isCarried(b)) continue;
+        if (Math.abs(a.groundY + a.y - b.groundY - b.y) > 3) continue; // on different levels
         const dx = a.x - b.x, dz = a.z - b.z;
         const r = a.stats.radius + b.stats.radius;
         const d2 = dx * dx + dz * dz;
@@ -453,6 +464,10 @@ class Game {
           if (e === 'boost') { this.sfx.boost(); this.input.rumble(k.deviceId, 0.3, 0.7, 250); }
           else if (e === 'bonk') { this.sfx.bonk(); this.input.rumble(k.deviceId, 0.8, 0.4, 150); }
           else if (e === 'bump') { this.input.rumble(k.deviceId, 0.5, 0.3, 100); }
+          else if (e === 'land') { this.input.rumble(k.deviceId, 0.6, 0.3, 120); }
+          else if (e === 'launch') { this.sfx.boost(); this.input.rumble(k.deviceId, 0.3, 0.6, 200); }
+          else if (e === 'wisp') { this.sfx.spark(1); }
+          else if (e === 'rescue') { this.sfx.bonk(); this.flash(k, 'Batsy to the rescue!', 1.6); }
           else if (e.startsWith('spark')) { this.sfx.spark(+e.slice(5)); this.input.rumble(k.deviceId, 0.1, 0.4, 60); }
         }
       }
@@ -568,6 +583,7 @@ class Game {
       if (!this.paused) {
         for (const k of this.karts) k.syncModel(dt, this.time);
         this.cams.forEach((c, i) => c.update(this.humans[i], dt));
+        this.fx.animate(dt, this.time, this.raceTime, this.humans, this.karts);
       }
       this.handleEvents();
       this.updateHud(dt);
@@ -581,6 +597,7 @@ class Game {
     if (this.state === 'lobby') {
       r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H);
       this.lobbyCam.aspect = W / H; this.lobbyCam.updateProjectionMatrix();
+      this.fx.beforeRender(null);
       r.render(this.scene, this.lobbyCam);
       return;
     }
@@ -590,6 +607,7 @@ class Game {
       const y = H - (v.y + v.h);
       r.setViewport(v.x, y, v.w, v.h); r.setScissor(v.x, y, v.w, v.h);
       if (Math.abs(c.cam.aspect - v.w / v.h) > 1e-3) { c.cam.aspect = v.w / v.h; c.cam.updateProjectionMatrix(); }
+      this.fx.beforeRender(this.humans[i], c.cam);
       r.render(this.scene, c.cam);
     });
     if (this.humans.length === 3) {
@@ -617,6 +635,7 @@ class Game {
     c.up.set(0, 0, -1);
     c.lookAt(cx, 0, cz);
     c.updateProjectionMatrix();
+    this.fx.beforeRender(null);
     const fog = this.scene.fog, near = fog.near, far = fog.far;
     fog.near = 5000; fog.far = 6000;
     this.renderer.render(this.scene, c);

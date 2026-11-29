@@ -23,6 +23,16 @@ Runs in Chrome. Plug the laptop into the TV, connect up to 4 Xbox controllers, a
    - **X**: use your item (Rocket boost or Bubble Shield)
    - Glowing arrow pads on the road give a boost
    - **Menu**: pause
+   - Fall off the Big Leap or get stuck? Batsy the bat carries you back to the road.
+
+## The track: Creakwood Manor
+
+The haunted house track. One lap takes about a minute: out of the graveyard gate, over the bumpy Pumpkin Patch
+(watch the hopping jack-o'-lanterns, or follow the glowing seeds down the middle), in through the Grinning Door,
+past the scooting armchairs of the Musical Chairs Ballroom (the red carpet is the safe lane), through the dark
+Peekaboo Gallery, up the Cuckoo Tower corkscrew, across the Rocking Attic, along the roof and off the Big Leap,
+down the Banister Slide over the start line, through the Popping Graves (follow the green path), around the Wisp
+Bog and home down Lantern Lane. The full design is in [docs/tracks/haunted-house.md](docs/tracks/haunted-house.md).
 
 ### Driving helper
 
@@ -57,8 +67,9 @@ Then open http://localhost:8000 in Chrome.
 - `src/main.js`: lobby, race rules (laps, places, results), split screen and HUD
 - `src/kart.js`: kart handling (speed, steering, drift and boost, walls)
 - `src/ai.js`: computer racers and the driving helper
-- `src/track.js`: turns a list of points into a track (road, curbs, walls, start arch)
-- `src/tracks/`: one file per map. `haunted-hollow.js` is the first one.
+- `src/track.js`: turns a list of points into a track: hills, bridges, banked turns, jumps, indoor rooms, road, walls
+- `src/trackfx.js`: things that move or happen on a track: hazards, jump ramps, the rescue bat, room lighting
+- `src/tracks/`: one file per map. `creakwood-manor.js` is the haunted house.
 - `src/roster.js`: racers and vehicles (simple placeholder shapes for now, to be replaced with Meshy models)
 - `src/items.js`: items, item crystals and boost pads
 - `src/input.js`: Xbox controllers and keyboard
@@ -67,7 +78,7 @@ Then open http://localhost:8000 in Chrome.
 
 ## Coming next (the kids' plan)
 
-- Maps: haunted house (started), cowboy / western, zombie, dinosaur
+- Maps: haunted house (Creakwood Manor), cowboy / western, zombie, dinosaur
 - Racers: robot, alien, ghost, cowboy, cowgirl, Frankie, Bride, angel, chicken, banana (placeholder shapes in now)
 - Rides: go-karts, motorcycles, alien ships (placeholder shapes in now)
 - Items: boost (done), invincibility (done), T-Rex stomp on the leader, swap places with the racer ahead,
