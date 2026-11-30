@@ -15,6 +15,12 @@ var wheel_pts: Array[Vector2] = []
 var _skid_last: Array[Vector3] = []
 var flame: MeshInstance3D
 var flame_light: OmniLight3D
+var flame_core: MeshInstance3D           # white-hot inner cone
+var plume: CPUParticles3D                # rolling fire behind the nozzle
+var exhaust_smoke: CPUParticles3D        # grey smoke trail the blast leaves
+var _was_boosting := false
+var _nozzle := Vector3.ZERO
+var _ignite := 0.0                       # a big flash for the first moment of a boost
 var rocket: Node3D = null
 var shield: MeshInstance3D
 var emblem: Node3D = null
@@ -55,9 +61,10 @@ static func _init_shared() -> void:
 	_flame_mat.albedo_color = Color("#ffb02e")
 	_flame_mat.emission_enabled = true
 	_flame_mat.emission = Color("#ff9a1e")
-	_flame_mat.emission_energy_multiplier = 4.0
+	_flame_mat.emission_energy_multiplier = 1.4
 	_flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_flame_mat.albedo_color.a = 0.85
+	_flame_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_shield_mat = StandardMaterial3D.new()
 	_shield_mat.albedo_color = Color(0.48, 0.91, 1.0, 0.12)
 	_shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -165,7 +172,7 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 
 	flame = MeshInstance3D.new()
 	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0; cone.bottom_radius = 0.3; cone.height = 1.4; cone.radial_segments = 12
+	cone.top_radius = 0.0; cone.bottom_radius = 0.2; cone.height = 1.4; cone.radial_segments = 12
 	flame.mesh = cone
 	flame.material_override = _flame_mat
 	flame.rotation.x = -PI / 2 # tip points backwards (-z)
@@ -181,6 +188,22 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 	flame_light.visible = false
 	body.add_child(flame_light)
 
+	# the rocket blast: a white-hot core inside the colored cone, rolling fire and a smoke trail
+	flame_core = MeshInstance3D.new()
+	var core := CylinderMesh.new()
+	core.top_radius = 0.0; core.bottom_radius = 0.1; core.height = 0.9; core.radial_segments = 10
+	flame_core.mesh = core
+	var core_mat := _flame_mat.duplicate() as StandardMaterial3D
+	core_mat.albedo_color = Color(1.0, 0.93, 0.6, 0.95)
+	core_mat.emission = Color(1.0, 0.85, 0.4)
+	core_mat.emission_energy_multiplier = 1.5
+	flame_core.material_override = core_mat
+	flame_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame_core.visible = false
+	body.add_child(flame_core)
+	plume = _make_plume()
+	exhaust_smoke = _make_exhaust_smoke()
+
 	if Models.has("rocket"):
 		rocket = Node3D.new()
 		var rm := Models.model_node("rocket", {height = 1.8, floor = false})
@@ -191,6 +214,8 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 		body.add_child(rocket)
 		flame.position = rocket.position + Vector3(0, 0, -0.9 - 0.6)
 		flame.scale = Vector3(0.6, 0.85, 0.6)
+	flame_core.rotation.x = -PI / 2
+	_place_blast()
 
 	shield = MeshInstance3D.new()
 	var sp := SphereMesh.new()
@@ -251,6 +276,82 @@ func _make_trail(id: String) -> Node3D:
 			blob.position.y = 0.4
 			n.add_child(blob)
 	return n
+
+# the fire and smoke sit right behind the flame's nozzle (the rocket's tail when it shows, else the exhaust)
+func _place_blast() -> void:
+	var nozzle: Vector3 = flame.position + Vector3(0, 0, 0.7 * flame.scale.y)
+	_nozzle = nozzle
+	flame_core.position = nozzle + Vector3(0, 0, -0.45)
+	plume.position = nozzle
+	exhaust_smoke.position = nozzle + Vector3(0, 0, -1.2)
+
+func _fire_ramp() -> Gradient:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.12, 0.45, 0.8, 1.0])
+	# linear HDR colors: the scene's filmic tone mapping would otherwise wash the fire out to pale yellow
+	g.colors = PackedColorArray([Color(3.0, 1.5, 0.35, 0.9), Color(2.6, 0.5, 0.02, 0.85), Color(1.4, 0.12, 0.0, 0.7),
+		Color(0.12, 0.03, 0.02, 0.45), Color(0.03, 0.02, 0.02, 0.0)])
+	return g
+
+func _make_plume() -> CPUParticles3D:
+	var e := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.5, 0.5)
+	var fire_mat := _smoke_mat.duplicate() as StandardMaterial3D # normal blending keeps the fire orange, not a white blob
+	q.material = fire_mat
+	e.mesh = q
+	e.amount = 40
+	e.lifetime = 0.45
+	e.local_coords = false
+	e.emitting = false
+	e.direction = Vector3(0, 0.05, -1)
+	e.spread = 7
+	e.initial_velocity_min = 9.0
+	e.initial_velocity_max = 15.0
+	e.gravity = Vector3(0, 1.5, 0)
+	e.damping_min = 3.0
+	e.damping_max = 5.0
+	e.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	e.emission_sphere_radius = 0.12
+	e.scale_amount_min = 0.7
+	e.scale_amount_max = 1.2
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.45)); sc.add_point(Vector2(0.4, 1.3)); sc.add_point(Vector2(1, 2.0))
+	e.scale_amount_curve = sc
+	e.color_ramp = _fire_ramp()
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(e)
+	return e
+
+func _make_exhaust_smoke() -> CPUParticles3D:
+	var e := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.8, 0.8)
+	q.material = _smoke_mat
+	e.mesh = q
+	e.amount = 36
+	e.lifetime = 1.1
+	e.local_coords = false
+	e.emitting = false
+	e.direction = Vector3(0, 0.2, -1)
+	e.spread = 14
+	e.initial_velocity_min = 2.5
+	e.initial_velocity_max = 4.5
+	e.gravity = Vector3(0, 1.2, 0)
+	e.damping_min = 1.5
+	e.damping_max = 2.5
+	e.scale_amount_min = 0.8
+	e.scale_amount_max = 1.3
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.5)); sc.add_point(Vector2(1, 2.6))
+	e.scale_amount_curve = sc
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.3, 0.5, 1.0])
+	g.colors = PackedColorArray([Color(0.3, 0.27, 0.28, 0.0), Color(0.3, 0.27, 0.28, 0.0), Color(0.28, 0.27, 0.3, 0.28), Color(0.25, 0.25, 0.3, 0.0)])
+	e.color_ramp = g
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(e)
+	return e
 
 func _make_spray(at: Vector3) -> CPUParticles3D:
 	var e := CPUParticles3D.new()
@@ -372,8 +473,9 @@ func _drift_fx(k: Kart) -> void:
 # Each engine has its own boost flame color.
 func set_flame(color: Color) -> void:
 	var m := _flame_mat.duplicate() as StandardMaterial3D
-	m.albedo_color = Color(color.lightened(0.3), 0.85)
+	m.albedo_color = Color(color, 0.8)
 	m.emission = color
+	m.emission_energy_multiplier = 1.4
 	flame.material_override = m
 	flame_light.light_color = color
 
@@ -411,12 +513,28 @@ func sync(k: Kart, dt: float, time: float) -> void:
 			var sc := (0.7 + tier * 0.25 if tier > 0 else 0.35) * (0.7 + randf() * 0.6)
 			s.scale = Vector3.ONE * sc
 	_drift_fx(k)
-	flame.visible = k.boost_time > 0
-	flame_light.visible = flame.visible
-	if flame.visible:
+	var boosting: bool = k.boost_time > 0
+	if boosting and not _was_boosting: _ignite = 0.35
+	_was_boosting = boosting
+	_ignite = max(0.0, _ignite - dt)
+	flame.visible = boosting
+	flame_core.visible = boosting
+	flame_light.visible = boosting
+	plume.emitting = boosting
+	exhaust_smoke.emitting = boosting and k.y < 2.0
+	if boosting:
+		# a roaring, flickering blast; extra long and bright for the first moment (the "whoomph")
+		var kick: float = 1.0 + 0.8 * (_ignite / 0.35)
 		var base := 0.85 if rocket != null else 1.0
-		flame.scale.y = base * (0.7 + randf() * 0.7)
-	if rocket != null: rocket.visible = flame.visible
+		var fl := 0.85 + randf() * 0.3
+		flame.scale.y = base * fl * kick * 1.25
+		flame_core.scale = Vector3(1, (0.8 + randf() * 0.4) * kick, 1)
+		# grow backwards from the nozzle, never forwards into the ride
+		flame.position = _nozzle + Vector3(0, 0, -0.7 * flame.scale.y)
+		flame_core.position = _nozzle + Vector3(0, 0, -0.45 * flame_core.scale.y)
+		flame_light.light_energy = (1.0 + randf() * 0.6) * kick
+		flame_light.omni_range = 5.0 + 2.0 * kick
+	if rocket != null: rocket.visible = boosting
 	shield.visible = k.shield_time > 0
 	if shield.visible:
 		_shield_mat.albedo_color.a = 0.1 + sin(time * 10) * 0.04

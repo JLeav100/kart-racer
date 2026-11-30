@@ -719,7 +719,8 @@ static func set_pieces(b: TrackBuilder) -> Array:
 	mqi.material_override = moon_mat
 	mqi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	moon.add_child(mqi)
-	moon.position = Vector3(lip.x + dir.x * 430, 40, lip.z + dir.y * 430)
+	# the moon stays put in the sky (it used to rise and sink as you drove, which read as bobbing)
+	moon.position = Vector3(lip.x + dir.x * 430, 62, lip.z + dir.y * 430)
 	root.add_child(moon)
 	moon.look_at(Vector3(lip.x, 40, lip.z), Vector3.UP, true)
 	var moon_light := DirectionalLight3D.new()
@@ -737,13 +738,11 @@ static func set_pieces(b: TrackBuilder) -> Array:
 		for h in ctx.humans:
 			if near.call(h, 925, 990): want = 1.0
 		rise[0] += (want - rise[0]) * min(1.0, ctx.dt * 1.2)
-		moon.position.y = 20 + rise[0] * 110
 		moon_light.light_energy = rise[0] * 0.5)
 
 	# ======== Popping Graves: glowing safe path, iron fence ========
-	var band: Dictionary = def.safeBands[2]
-	var path_mat: StandardMaterial3D = glow.call(Color("#58ff8a"), 0.5, {alpha = 0.28})
-	root.add_child(b.paint_strip(band.from, band.to, func(dd): return track.safe_lane(dd).c, 2.5, path_mat, 0.07))
+	# (no painted path any more: a glowing green strip on the road read as a mystery lane. CPUs and the driving helper
+	# still know the safe line from def.safeBands.)
 	var fence_ts := []
 	var dd6 := 1200.0
 	while dd6 < 1300:
