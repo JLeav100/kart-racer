@@ -61,7 +61,7 @@ func _init(t: Track, r: Node3D, b: TrackBuilder) -> void:
 	root = r
 	builder = b
 	oil_mat = StandardMaterial3D.new()
-	oil_mat.albedo_texture = Tex.oil()
+	oil_mat.albedo_texture = load("res://textures/oil.png") # the approved oil slick art
 	oil_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	oil_mat.roughness = 0.05
 	oil_mat.metallic = 0.4
@@ -476,24 +476,46 @@ class BoostPads:
 class ItemBoxes:
 	var boxes: Array = []
 	func _init(track: Track, root: Node3D) -> void:
-		var oct := _octahedron(0.9)
+		# the approved item pickup: a shimmering soap bubble with a glowing star inside
+		var bubble := SphereMesh.new()
+		bubble.radius = 1.05
+		bubble.height = 2.1
+		bubble.radial_segments = 24
+		bubble.rings = 12
+		var star_mat := StandardMaterial3D.new()
+		var star_tex: Texture2D = load("res://textures/star.png")
+		star_mat.albedo_texture = star_tex
+		star_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		star_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		star_mat.albedo_color = Color(1.6, 1.5, 1.2)
+		var star_q := QuadMesh.new()
+		star_q.size = Vector2(1.3, 1.3)
 		for at in track.def.get("itemRows", []):
 			var h := track.half_width_at(track.idx(at))
 			for f in [-0.6, -0.2, 0.2, 0.6]:
 				var p := track.point_at(at, f * h)
 				var m := StandardMaterial3D.new()
-				m.albedo_color = Color(1, 1, 1, 0.75)
+				m.albedo_color = Color(0.85, 0.95, 1.0, 0.16)
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				m.emission_enabled = true
 				m.emission = Color("#6a2cff")
-				m.emission_energy_multiplier = 1.4
-				m.roughness = 0.1
-				m.metallic = 0.3
+				m.emission_energy_multiplier = 0.35
+				m.roughness = 0.02
+				m.metallic = 0.5
+				m.metallic_specular = 1.0
 				m.rim_enabled = true
 				m.rim = 1.0
+				m.rim_tint = 0.2
 				var mi := MeshInstance3D.new()
-				mi.mesh = oct
+				mi.mesh = bubble
 				mi.material_override = m
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var st := MeshInstance3D.new()
+				st.mesh = star_q
+				st.material_override = star_mat
+				st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.add_child(st)
 				mi.position = Vector3(p.x, p.y + 1.4, p.z)
 				root.add_child(mi)
 				boxes.append({mesh = mi, mat = m, x = p.x, y = p.y, z = p.z, respawn = 0.0, hue = randf()})
@@ -519,7 +541,7 @@ class ItemBoxes:
 				b.mesh.visible = b.respawn <= 0
 			b.mesh.rotation.y = time * 1.5
 			b.mesh.position.y = b.y + 1.4 + sin(time * 2 + b.hue * 6) * 0.25
-			b.mat.emission = Color.from_hsv(fmod(time * 0.2 + b.hue, 1.0), 0.9, 0.9)
+			b.mat.emission = Color.from_hsv(fmod(time * 0.2 + b.hue, 1.0), 0.7, 0.9) # rainbow shimmer
 			if b.respawn > 0: continue
 			for k in karts:
 				if k.finished: continue

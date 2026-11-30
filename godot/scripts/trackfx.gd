@@ -41,10 +41,18 @@ func _init(t: Track, r: Node3D, set_pieces: Array) -> void:
 				warn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				root.add_child(warn)
 			hazards.append({group = g, item = it, obj = obj, warn = warn, bx = p.x, by = p.y, bz = p.z, heading = p.heading, state = {}})
-	var wm := TrackBuilder.glow(Color("#bfe9ff"), 3.0)
+	# the approved wisp art, as a glowing picture that always faces you
+	var wm := Creakwood.art_mat("res://textures/wisp.png", 0.7)
+	wm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wm.emission_enabled = false
+	var wq := QuadMesh.new()
+	wq.size = Vector2(2.6, 2.6)
 	for w in def.get("wisps", []):
 		var p := track.point_at(w.at, w.lateral)
-		var m := Creakwood.sphere(0.7, wm, 12)
+		var m := MeshInstance3D.new()
+		m.mesh = wq
+		m.material_override = wm
 		m.position = Vector3(p.x, p.y + 1.1, p.z)
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(m)
