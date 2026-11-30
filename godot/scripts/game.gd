@@ -1110,6 +1110,7 @@ func update_pause_menu_refresh() -> void:
 
 # ======================= cameras =======================
 func update_cam(i: int, k: Kart, dt: float) -> void:
+	if i == 0 and has_meta("free_cam"): return
 	var v: Dictionary = views[i]
 	var cam: Camera3D = v.camera
 	if not v.ready: v.yaw = k.heading
@@ -1255,6 +1256,17 @@ func _run_autotest() -> void:
 			next_shot += shot_every
 		if test.has("tour") and race_time > 0:
 			for spot in test.tour.split(","):
+				if spot.begins_with("c:"):
+					# free camera shot: c:x:y:z:tx:ty:tz
+					var v: PackedStringArray = spot.substr(2).split(":")
+					fx.animate(0.016, time, race_time, humans, karts)
+					set_meta("free_cam", true)
+					views[0].camera.far = 3000
+					views[0].camera.look_at_from_position(Vector3(float(v[0]), float(v[1]), float(v[2])), Vector3(float(v[3]), float(v[4]), float(v[5])))
+					await get_tree().process_frame
+					await _shot(shots, "cam_%s" % spot.replace(":", "_"))
+					continue
+				if has_meta("free_cam"): remove_meta("free_cam")
 				for k in humans:
 					k.move_to(track, float(spot), 0)
 					k.speed = 20

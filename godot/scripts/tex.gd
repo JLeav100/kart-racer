@@ -77,8 +77,8 @@ static func boost_pad() -> ImageTexture:
 	var h := 192
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	img.fill(Color("#1a1030"))
-	for i in 3:
-		var y0 := 20 + i * 58
+	for i in 4:
+		var y0 := 8 + i * 45
 		var col := Color("#3ee8ff") if i % 2 else Color("#ffe14a")
 		# a chevron pointing forward (up in the texture)
 		for yy in 45:
@@ -88,7 +88,11 @@ static func boost_pad() -> ImageTexture:
 				var dx: float = abs(xx - w / 2.0)
 				var inner := (w / 2.0 - 36) * (1.0 - t) - 22 * (1.0 - t)
 				if dx <= (w / 2.0 - 12) * t and dx >= (w / 2.0 - 12) * t - 26:
-					img.set_pixel(xx, y0 + yy, col)
+					if y0 + yy < h: img.set_pixel(xx, y0 + yy, col)
+	# the glowing gold frame from the approved boost pad art
+	for y in h:
+		for x in w:
+			if x < 6 or x >= w - 6 or y < 6 or y >= h - 6: img.set_pixel(x, y, Color("#ffcf5a"))
 	return make(img)
 
 static func oil() -> ImageTexture:
