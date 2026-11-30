@@ -373,7 +373,7 @@ func update_engines(dt := -1.0) -> void:
 		var r: float = _rpm(k)
 		var pitch: float = _engine_pitch(k, r)
 		L.gas = lerpf(L.gas, k.gas_in if not k.finished else 0.0, 1.0 - exp(-dt * 8.0))
-		var air: bool = k.y > 0.4
+		var air: bool = k.y > 0.12
 		var eng := (0.32 + 0.38 * f) * sfxv * many * (0.5 if k.finished else 1.0)
 		_setv(L.own.on, eng * (0.25 + 0.75 * L.gas), pitch)
 		_setv(L.own.off, eng * (0.85 - 0.6 * L.gas), pitch * 0.97)

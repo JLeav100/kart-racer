@@ -9,6 +9,10 @@ var body := Node3D.new()
 var spin: Node3D = null
 var sparks: Array[Sprite3D] = []
 var spark_mat: StandardMaterial3D
+var spray: Array[CPUParticles3D] = []   # flying drift sparks at the back wheels
+var smoke: Array[CPUParticles3D] = []   # tyre smoke while sliding
+var wheel_pts: Array[Vector2] = []
+var _skid_last: Array[Vector3] = []
 var flame: MeshInstance3D
 var flame_light: OmniLight3D
 var rocket: Node3D = null
@@ -23,6 +27,11 @@ static var _flame_mat: StandardMaterial3D
 static var _shield_mat: StandardMaterial3D
 static var _glass_mat: StandardMaterial3D
 static var _lid_mat: StandardMaterial3D
+static var _spray_mat: StandardMaterial3D
+static var _smoke_mat: StandardMaterial3D
+static var _skids: MultiMeshInstance3D = null
+static var _skid_next := 0
+const SKID_COUNT := 1600
 
 static func radial_texture(inner: Color, outer: Color, size := 64) -> Texture2D:
 	var g := Gradient.new()
@@ -71,6 +80,19 @@ static func _init_shared() -> void:
 	_lid_mat.albedo_color = Color("#5b6577")
 	_lid_mat.roughness = 0.4
 	_lid_mat.metallic = 0.6
+	_spray_mat = StandardMaterial3D.new()
+	_spray_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_spray_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_spray_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_spray_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	_spray_mat.vertex_color_use_as_albedo = true
+	_spray_mat.albedo_texture = _spark_tex
+	_smoke_mat = StandardMaterial3D.new()
+	_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_smoke_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	_smoke_mat.vertex_color_use_as_albedo = true
+	_smoke_mat.albedo_texture = _spark_tex
 
 func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> void:
 	_init_shared()
@@ -136,6 +158,10 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(s)
 		sparks.append(s)
+		wheel_pts.append(p)
+		_skid_last.append(Vector3.INF)
+		spray.append(_make_spray(Vector3(p.x, 0.2, p.y)))
+		smoke.append(_make_smoke(Vector3(p.x, 0.15, p.y)))
 
 	flame = MeshInstance3D.new()
 	var cone := CylinderMesh.new()
@@ -226,6 +252,123 @@ func _make_trail(id: String) -> Node3D:
 			n.add_child(blob)
 	return n
 
+func _make_spray(at: Vector3) -> CPUParticles3D:
+	var e := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.14, 0.14)
+	q.material = _spray_mat
+	e.mesh = q
+	e.amount = 28
+	e.lifetime = 0.38
+	e.local_coords = false
+	e.emitting = false
+	e.position = at
+	e.direction = Vector3(0, 0.9, -1)
+	e.spread = 40
+	e.initial_velocity_min = 3.0
+	e.initial_velocity_max = 7.0
+	e.gravity = Vector3(0, -16, 0)
+	e.scale_amount_min = 0.6
+	e.scale_amount_max = 1.4
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 1)); sc.add_point(Vector2(1, 0.2))
+	e.scale_amount_curve = sc
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(e)
+	return e
+
+func _make_smoke(at: Vector3) -> CPUParticles3D:
+	var e := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.9)
+	q.material = _smoke_mat
+	e.mesh = q
+	e.amount = 18
+	e.lifetime = 0.9
+	e.local_coords = false
+	e.emitting = false
+	e.position = at
+	e.direction = Vector3(0, 1, -0.6)
+	e.spread = 30
+	e.initial_velocity_min = 0.6
+	e.initial_velocity_max = 1.6
+	e.gravity = Vector3(0, 0.8, 0)
+	e.scale_amount_min = 0.7
+	e.scale_amount_max = 1.2
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.35)); sc.add_point(Vector2(1, 1.8))
+	e.scale_amount_curve = sc
+	var g := Gradient.new()
+	g.set_color(0, Color(0.93, 0.93, 0.96, 0.55))
+	g.set_color(1, Color(0.85, 0.85, 0.9, 0.0))
+	e.color_ramp = g
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(e)
+	return e
+
+# Dark rubber marks left on the road while drifting. One shared pool for every racer, oldest marks reused first.
+static func _skid_pool(parent: Node) -> MultiMeshInstance3D:
+	if _skids != null and is_instance_valid(_skids) and _skids.is_inside_tree(): return _skids
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var q := PlaneMesh.new()
+	q.size = Vector2(0.26, 0.62)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.albedo_color = Color(1, 1, 1, 1)
+	q.material = m
+	mm.mesh = q
+	mm.instance_count = SKID_COUNT
+	for i in SKID_COUNT:
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -1000, 0)))
+		mm.set_instance_color(i, Color(0.05, 0.04, 0.05, 0.0))
+	_skids = MultiMeshInstance3D.new()
+	_skids.multimesh = mm
+	_skids.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_skids.custom_aabb = AABB(Vector3(-5000, -500, -5000), Vector3(10000, 1000, 10000))
+	parent.add_child(_skids)
+	_skid_next = 0
+	return _skids
+
+func _drift_fx(k: Kart) -> void:
+	var on_road := k.y < 0.12 and k.drifting
+	var tier := k.drift_tier()
+	var col: Color = Kart.DRIFT_TIERS[tier].color if tier > 0 else Color(1.0, 0.92, 0.6)
+	for i in spray.size():
+		var e := spray[i]
+		e.emitting = on_road
+		if on_road:
+			e.color = Color(col.r * 2.2, col.g * 2.2, col.b * 2.2)
+			e.initial_velocity_max = 5.0 + tier * 2.0
+			e.scale_amount_max = 1.0 + tier * 0.35
+		smoke[i].emitting = on_road and not k.offroad
+	if not root.is_inside_tree(): return
+	if not on_road:
+		for i in _skid_last.size(): _skid_last[i] = Vector3.INF
+		return
+	var pool := _skid_pool(root.get_parent())
+	for i in wheel_pts.size():
+		var p: Vector2 = wheel_pts[i]
+		var w: Vector3 = body.global_transform * Vector3(p.x, 0.0, p.y)
+		w.y = k.ground_y + 0.035
+		var last: Vector3 = _skid_last[i]
+		if last == Vector3.INF or w.distance_to(last) > 4.0:
+			_skid_last[i] = w
+			continue
+		var seg := w - last
+		var dist := Vector2(seg.x, seg.z).length()
+		if dist < 0.45: continue
+		# one stretched strip from the last mark to here, so the line stays unbroken at any frame rate
+		var yaw := atan2(seg.x, seg.z)
+		var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -atan2(seg.y, dist)) * Basis.from_scale(Vector3(1, 1, (dist + 0.08) / 0.62))
+		pool.multimesh.set_instance_transform(_skid_next, Transform3D(b, (w + last) * 0.5))
+		pool.multimesh.set_instance_color(_skid_next, Color(0.05, 0.04, 0.06, 0.55 if not k.offroad else 0.3))
+		_skid_next = (_skid_next + 1) % SKID_COUNT
+		_skid_last[i] = w
+
 # Each engine has its own boost flame color.
 func set_flame(color: Color) -> void:
 	var m := _flame_mat.duplicate() as StandardMaterial3D
@@ -251,7 +394,7 @@ func sync(k: Kart, dt: float, time: float) -> void:
 	root.rotation = r
 	body.rotation_order = EULER_ORDER_YXZ
 	var br := Vector3.ZERO
-	br.y = (-k.drift_dir * 0.38 if k.drifting else 0.0) + k.spin_time * PI * 4
+	br.y = k.slip + k.spin_time * PI * 4
 	br.z = k.steer_vis * st.lean * min(1.0, abs(k.speed) / 10.0)
 	br.x = -clampf(k.vy * 0.02, -0.06, 0.06)
 	body.rotation = br
@@ -267,6 +410,7 @@ func sync(k: Kart, dt: float, time: float) -> void:
 			s.modulate = Color(col.r * 2.5, col.g * 2.5, col.b * 2.5)
 			var sc := (0.7 + tier * 0.25 if tier > 0 else 0.35) * (0.7 + randf() * 0.6)
 			s.scale = Vector3.ONE * sc
+	_drift_fx(k)
 	flame.visible = k.boost_time > 0
 	flame_light.visible = flame.visible
 	if flame.visible:

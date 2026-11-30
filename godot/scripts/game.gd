@@ -730,6 +730,9 @@ func _build_huds() -> void:
 		overview.setup(track, self)
 		hud_root.add_child(overview)
 
+# The only words that pop up mid-race: laps, and why an item or door didn't work. No narration.
+const HINTS := ["Nobody to lasso!", "Too far to lasso!", "Nobody to swap with!", "No items in the crypt!", "Sealed until lap 2!"]
+
 func flash(k: Kart, text: String, seconds := 1.6) -> void:
 	var i := humans.find(k)
 	if i >= 0: huds[i].flash(text, seconds)
@@ -942,23 +945,22 @@ func handle_events() -> void:
 					"land": sfx.play("land", k); input.rumble(k.device_id, 0.6, 0.3, 120)
 					"launch": sfx.play("launch", k); input.rumble(k.device_id, 0.3, 0.6, 200)
 					"wisp": sfx.play("wisp", k)
-					"rescue": sfx.play("rescue", k); flash(k, "Batsy to the rescue!", 1.6)
-					"slip": sfx.play("slip", k); flash(k, "Oil slick!", 1.4); input.rumble(k.device_id, 0.7, 0.5, 400)
-					"stomp": sfx.play("stomp", k); flash(k, "STOMP!", 1.6); input.rumble(k.device_id, 1, 1, 500)
-					"lassoed": sfx.play("yanked", k); flash(k, "Lassoed!", 1.4); input.rumble(k.device_id, 0.6, 0.6, 300)
+					"rescue": sfx.play("rescue", k)
+					"slip": sfx.play("slip", k); input.rumble(k.device_id, 0.7, 0.5, 400)
+					"stomp": sfx.play("stomp", k); input.rumble(k.device_id, 1, 1, 500)
+					"lassoed": sfx.play("yanked", k); input.rumble(k.device_id, 0.6, 0.6, 300)
 					"lasso": sfx.play("lasso", k)
-					"swap": sfx.play("swap", k); flash(k, "Swap!", 1.2)
-					"swapped": sfx.play("swap", k); flash(k, "Swapped!", 1.4)
-					"blocked": sfx.play("blocked", k); flash(k, "Shield saved you!", 1.4)
+					"swap": sfx.play("swap", k)
+					"swapped": sfx.play("swap", k)
+					"blocked": sfx.play("blocked", k)
 					"shield": sfx.play("shield", k)
 					"roar": sfx.play("roar", k)
 					"use:oil", "use:eggs", "use:weed", "use:bat", "use:chicken", "use:hands", "use:ghost": sfx.use_item(e.substr(4), k)
 					"sputter": sfx.play("sputter", k); input.rumble(k.device_id, 0.4, 0.2, 300)
-					"slipstream": flash(k, "Slipstream!", 0.7)
 					"candy": sfx.play("candy", k)
-					"shortcut": flash(k, "Mausoleum Run!", 1.0)
 					_:
-						if e.begins_with("msg:"): flash(k, e.substr(4), 1.3)
+						if e.begins_with("msg:"):
+							if e.substr(4) in HINTS: flash(k, e.substr(4), 1.3)
 						elif e.begins_with("spark"):
 							sfx.play(e, k)
 							input.rumble(k.device_id, 0.1, 0.4, 60)
@@ -969,10 +971,6 @@ func handle_events() -> void:
 
 func update_hud(dt: float) -> void:
 	for h in huds: h.refresh(dt, self)
-	if state == "race" and race_time > -2.6 and not has_meta("rival_told"):
-		set_meta("rival_told", true)
-		for c in karts:
-			if c.rival != null: flash(c.rival, "Your rival: %s!" % c.character.name, 2.2)
 	if race_time < 0:
 		var n := int(ceil(-race_time))
 		if n < last_count and n <= 3: sfx.countdown(n)
@@ -1110,6 +1108,7 @@ func update_pause_menu_refresh() -> void:
 
 # ======================= cameras =======================
 func update_cam(i: int, k: Kart, dt: float) -> void:
+	if i == 0 and has_meta("free_cam"): return
 	var v: Dictionary = views[i]
 	var cam: Camera3D = v.camera
 	if not v.ready: v.yaw = k.heading
@@ -1250,11 +1249,28 @@ func _run_autotest() -> void:
 				update_cam(i, humans[i], 0.1)
 		await get_tree().process_frame
 		frames += 1
-		if shots != "" and race_time >= next_shot:
+		if shots != "" and test.has("driftshot"):
+			# pictures of player 1 mid-drift, at most one every 1.5 s
+			var dk: Kart = humans[0]
+			if dk.drifting and dk.y < 0.1 and dk.drift_time > float(test.driftshot) and race_time >= next_shot:
+				await _shot(shots, "drift_%03d" % int(race_time * 10))
+				next_shot = race_time + 1.5
+		elif shots != "" and race_time >= next_shot:
 			await _shot(shots, "race_%03d" % int(race_time + 3.6))
 			next_shot += shot_every
 		if test.has("tour") and race_time > 0:
 			for spot in test.tour.split(","):
+				if spot.begins_with("c:"):
+					# free camera shot: c:x:y:z:tx:ty:tz
+					var v: PackedStringArray = spot.substr(2).split(":")
+					fx.animate(0.016, time, race_time, humans, karts)
+					set_meta("free_cam", true)
+					views[0].camera.far = 3000
+					views[0].camera.look_at_from_position(Vector3(float(v[0]), float(v[1]), float(v[2])), Vector3(float(v[3]), float(v[4]), float(v[5])))
+					await get_tree().process_frame
+					await _shot(shots, "cam_%s" % spot.replace(":", "_"))
+					continue
+				if has_meta("free_cam"): remove_meta("free_cam")
 				for k in humans:
 					k.move_to(track, float(spot), 0)
 					k.speed = 20

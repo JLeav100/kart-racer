@@ -279,12 +279,9 @@ func step(dt: float, race) -> void:
 	# lap changes
 	if sc != null and sealed and lead_lap >= 2:
 		sealed = false
-		for h in race.humans: h.events.append("msg:The mausoleum door creaks open!")
 	if lead_lap >= laps and not told.has("midnight"):
 		told.midnight = true
 		race.fx.hazard_speed = 1.35
-		for h in race.humans:
-			if not h.finished: h.events.append("msg:Midnight! The manor wakes up!")
 	_step_candy(dt, race)
 	if sc == null: return
 	var br: Track = sc.track
@@ -383,41 +380,42 @@ func _build_candy() -> void:
 				p = track.point_at(d, line.lateral)
 			candies.append({x = p.x, y = p.y, z = p.z, respawn = 0.0, ph = randf() * TAU})
 	if candies.is_empty(): return
-	# a wrapped sweet: a round middle and two twisted ends, drawn with one MultiMesh per part
-	var mid := SphereMesh.new()
-	mid.radius = 0.42; mid.height = 0.84; mid.radial_segments = 12; mid.rings = 6
-	var end := CylinderMesh.new()
-	end.top_radius = 0.0; end.bottom_radius = 0.32; end.height = 0.45; end.radial_segments = 8
-	var parts := [
-		[mid, TrackBuilder.glow(Color("#ff5fb8"), 1.2), Transform3D.IDENTITY],
-		[end, TrackBuilder.glow(Color("#ffe14a"), 1.0), Transform3D(Basis(Vector3(0, 0, 1), PI / 2), Vector3(0.55, 0, 0))],
-		[end, TrackBuilder.glow(Color("#ffe14a"), 1.0), Transform3D(Basis(Vector3(0, 0, 1), -PI / 2), Vector3(-0.55, 0, 0))],
-	]
-	for part in parts:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.instance_count = candies.size()
-		mm.mesh = part[0]
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = part[1]
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.set_meta("base", part[2])
-		root.add_child(mmi)
-		candy_mm.append(mmi)
+	# three kinds of candy, taking turns along each line; one MultiMesh per part of each kind
+	for i in candies.size(): candies[i].kind = i % CandyArt.KINDS
+	for kind in CandyArt.KINDS:
+		var idx: Array = []
+		for i in candies.size():
+			if candies[i].kind == kind: idx.append(i)
+		if idx.is_empty(): continue
+		for part in CandyArt.parts(kind):
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.instance_count = idx.size()
+			mm.mesh = part[0]
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.material_override = part[1]
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.set_meta("base", part[2])
+			mmi.set_meta("idx", idx)
+			root.add_child(mmi)
+			candy_mm.append(mmi)
 	_update_candy_meshes()
 
 var _candy_time := 0.0
 func _update_candy_meshes() -> void:
 	for mmi in candy_mm:
 		var base: Transform3D = mmi.get_meta("base")
-		for i in candies.size():
-			var c: Dictionary = candies[i]
+		var idx: Array = mmi.get_meta("idx")
+		for j in idx.size():
+			var c: Dictionary = candies[idx[j]]
 			if c.respawn > 0:
-				mmi.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(c.x, c.y, c.z)))
+				mmi.multimesh.set_instance_transform(j, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(c.x, c.y, c.z)))
 				continue
-			var t := Transform3D(Basis(Vector3.UP, _candy_time * 2.0 + c.ph), Vector3(c.x, c.y + 1.0 + sin(_candy_time * 3 + c.ph) * 0.15, c.z))
-			mmi.multimesh.set_instance_transform(i, t * base)
+			# spins slowly and bobs, tipped a little so you see its face
+			var spin := Basis(Vector3.UP, _candy_time * 1.6 + c.ph) * Basis(Vector3.RIGHT, 0.12)
+			var t := Transform3D(spin, Vector3(c.x, c.y + 1.15 + sin(_candy_time * 3 + c.ph) * 0.15, c.z))
+			mmi.multimesh.set_instance_transform(j, t * base)
 
 func _step_candy(dt: float, race) -> void:
 	for c in candies:

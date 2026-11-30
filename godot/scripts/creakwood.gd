@@ -236,6 +236,8 @@ static func add_instances(root: Node3D, model, transforms: Array, cell: float) -
 		root.add_child(mmi)
 
 # ======================================================================
+const MANOR_YAW := 0.0 # turn so the model's front door faces the road
+
 # Set pieces: the manor, the tower and everything that moves (visual only)
 # ======================================================================
 static func box(w: float, h: float, dd: float, m: Material) -> MeshInstance3D:
@@ -261,6 +263,21 @@ static func sphere(r: float, m: Material, segs := 16) -> MeshInstance3D:
 	mi.mesh = sm
 	mi.material_override = m
 	return mi
+
+# an unlit-looking, glowing picture with see-through edges (for the approved 2D art: moon, clock, wisps)
+static func art_mat(path: String, glow_energy := 1.0, no_fog := false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	var t: Texture2D = load(path)
+	m.albedo_texture = t
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.emission_enabled = true
+	m.emission_texture = t
+	m.emission = Color.WHITE
+	m.emission_energy_multiplier = glow_energy
+	m.roughness = 1.0
+	m.disable_fog = no_fog
+	return m
 
 static func disc(r: float, m: Material) -> MeshInstance3D:
 	# a flat circle facing +z
@@ -322,7 +339,7 @@ static func set_pieces(b: TrackBuilder) -> Array:
 			var under := box(half * 2, base_y + 0.3, 1.5, m)
 			under.position = Vector3(0, (base_y - 0.3) / 2, 0)
 			g.add_child(under)
-		var roof := cyl(0.0, width * 0.55, 10, 4, lit.call(Color("#241a2c")))
+		var roof := cyl(0.0, width * 0.55, 10, 4, lit.call(Color("#2c4a40")))
 		roof.rotation.y = PI / 4
 		roof.scale = Vector3(1, 1, 0.12)
 		var roof_holder := Node3D.new()
@@ -335,8 +352,8 @@ static func set_pieces(b: TrackBuilder) -> Array:
 		return {g = g, base_y = base_y, half = half, top = top}
 
 	# ======== the Grinning Door ========
-	var f: Dictionary = facade.call(331.0, {width = 80.0, height = 17.0, doorH = 10.0, color = "#4b3b55"})
-	var eye_mat: StandardMaterial3D = glow.call(Color("#ffcf3a"), 2.5)
+	var f: Dictionary = facade.call(331.0, {width = 80.0, height = 17.0, doorH = 10.0, color = "#3e3a4e"})
+	var eye_mat: StandardMaterial3D = glow.call(Color("#c8ff5a"), 2.0)
 	var pupils := []
 	for s in [-1, 1]:
 		var eye := disc(3.2, eye_mat)
@@ -346,7 +363,7 @@ static func set_pieces(b: TrackBuilder) -> Array:
 		pupil.position = Vector3(s * 13, f.base_y + 13.3, -0.9)
 		f.g.add_child(pupil)
 		pupils.append(pupil)
-		var eye_light := omni(Color("#ffcf3a"), 3.0, 14.0, Vector3(s * 13, f.base_y + 13.5, -3), 160.0)
+		var eye_light := omni(Color("#c8ff5a"), 3.0, 14.0, Vector3(s * 13, f.base_y + 13.5, -3), 160.0)
 		f.g.add_child(eye_light)
 	var jaw := Node3D.new()
 	var tooth_mat := lit.call(Color("#f4f0e0"), {roughness = 0.4})
@@ -362,7 +379,7 @@ static func set_pieces(b: TrackBuilder) -> Array:
 	f.g.add_child(porch)
 	pieces.append(func(ctx):
 		jaw.position.y = f.base_y + 10.2 + abs(sin(ctx.time * PI / 2)) * 1.5
-		eye_mat.albedo_color = Color("#ff3030") if ctx.midnight else Color("#ffcf3a")
+		eye_mat.albedo_color = Color("#ff3030") if ctx.midnight else Color("#c8ff5a")
 		eye_mat.emission = eye_mat.albedo_color
 		for pu in pupils: pu.position.x = sign(pu.position.x) * 13 + sin(ctx.time * 0.7) * 1.2)
 
@@ -389,10 +406,10 @@ static func set_pieces(b: TrackBuilder) -> Array:
 			dd += 14
 	var roof_mesh := CylinderMesh.new()
 	roof_mesh.top_radius = 0.0; roof_mesh.bottom_radius = 0.5 * sqrt(2.0); roof_mesh.height = 1.0; roof_mesh.radial_segments = 4; roof_mesh.rings = 1
-	add_instances(root, {mesh = roof_mesh, material = lit.call(Color("#241a2c")), base = Transform3D.IDENTITY}, roof_ts, 100.0)
+	add_instances(root, {mesh = roof_mesh, material = lit.call(Color("#2c4a40")), base = Transform3D.IDENTITY}, roof_ts, 100.0)
 	var win_mesh := QuadMesh.new()
 	win_mesh.size = Vector2(2, 3)
-	add_instances(root, {mesh = win_mesh, material = glow.call(Color("#ffcf5a"), 1.6, {double = true}), base = Transform3D.IDENTITY}, win_ts, 100.0)
+	add_instances(root, {mesh = win_mesh, material = glow.call(Color("#b8ff6a"), 1.4, {double = true}), base = Transform3D.IDENTITY}, win_ts, 100.0)
 
 	# ======== ballroom: red carpet safe lane, chandeliers, tall windows ========
 	var carpet: Dictionary = def.safeBands[1]
@@ -544,10 +561,10 @@ static func set_pieces(b: TrackBuilder) -> Array:
 	(ring.mesh as CylinderMesh).cap_bottom = false
 	ring.position = Vector3(C.x, 35, C.y)
 	root.add_child(ring)
-	var troof := cyl(0, 49, 18, 16, lit.call(Color("#241a2c")))
+	var troof := cyl(0, 49, 18, 16, lit.call(Color("#2c4a40")))
 	troof.position = Vector3(C.x, 45, C.y)
 	root.add_child(troof)
-	var spire := cyl(0, 2, 10, 6, lit.call(Color("#241a2c")))
+	var spire := cyl(0, 2, 10, 6, lit.call(Color("#2c4a40")))
 	spire.position = Vector3(C.x, 58, C.y)
 	root.add_child(spire)
 	# tower lights so the corkscrew glows from inside
@@ -555,13 +572,21 @@ static func set_pieces(b: TrackBuilder) -> Array:
 		var a := k * TAU / 4 + 0.4
 		root.add_child(omni(Color("#9fb4ff"), 3.0, 30.0, Vector3(C.x + sin(a) * 25, 12 + k * 3, C.y + cos(a) * 25), 140.0))
 	# the big clock face, looking toward the start line
-	var clock_mat: StandardMaterial3D = glow.call(Color("#fff0c0"), 1.2)
+	# the approved clock art (bat-wing frame, skull, cracked glowing face); the hands are real and move
+	var clock_mat := art_mat("res://textures/clock.png", 0.3)
+	clock_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	clock_mat.emission_enabled = false
 	var clock := Node3D.new()
-	clock.add_child(disc(9, clock_mat))
-	var rim := cyl(10, 10, 0.3, 48, lit.call(Color("#c9a24a"), {metallic = 0.7, roughness = 0.3}))
-	rim.rotation.x = PI / 2
-	rim.position.z = -0.1
-	clock.add_child(rim)
+	var CH := 30.0
+	var cq := QuadMesh.new()
+	cq.size = Vector2(CH * 452.0 / 587.0, CH)
+	var cqi := MeshInstance3D.new()
+	cqi.mesh = cq
+	cqi.material_override = clock_mat
+	cqi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# shift the picture so the middle of its clock face sits on the hands' pivot
+	cqi.position = Vector3((0.5 - 266.0 / 603.0) * cq.size.x, (412.0 / 783.0 - 0.5) * CH, 0)
+	clock.add_child(cqi)
 	var hand_mat := lit.call(Color("#1a1020"))
 	var hour_hand := Node3D.new()
 	var hh := box(0.8, 5, 0.2, hand_mat); hh.position.y = 2.5; hour_hand.add_child(hh)
@@ -599,8 +624,7 @@ static func set_pieces(b: TrackBuilder) -> Array:
 		pend.rotation.z = sin(ctx.time * TAU / 3) * 0.45
 		min_hand.rotation.z = -ctx.time * 0.5
 		hour_hand.rotation.z = -ctx.time * 0.5 / 12
-		clock_mat.albedo_color = Color("#ff5a5a") if ctx.midnight else Color("#fff0c0")
-		clock_mat.emission = clock_mat.albedo_color
+		clock_mat.albedo_color = Color("#ff8080") if ctx.midnight else Color.WHITE
 		if pop[0] < 0:
 			for h in ctx.humans:
 				if crossed.call(h, cd - 22) or (ctx.midnight and crossed.call(h, cd - 21)): pop[0] = 0.0
@@ -682,27 +706,19 @@ static func set_pieces(b: TrackBuilder) -> Array:
 	var lip := track.point_at(962)
 	var ahead := track.point_at(990)
 	var dir := Vector2(ahead.x - lip.x, ahead.z - lip.z).normalized()
+	# the approved Boo Moon art: a huge cratered full moon with bats and drifting clouds, always facing you
 	var moon := Node3D.new()
-	var moon_mat: StandardMaterial3D = glow.call(Color("#f4f6ff"), 1.3, {no_fog = true})
-	moon.add_child(sphere(60, moon_mat, 32))
-	var feat_mat := TrackBuilder.lit(Color("#1a1430"))
-	feat_mat.disable_fog = true
-	feat_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for s in [-1, 1]:
-		var e := sphere(6, feat_mat, 12)
-		e.position = Vector3(s * 21, 15, 54)
-		e.scale = Vector3(1.5, 1.5, 0.6)
-		moon.add_child(e)
-	# the smile: a half ring of beads (the lower half of a circle)
-	var mouth_holder := Node3D.new()
-	mouth_holder.position = Vector3(0, -9, 56)
-	for k in 15:
-		var a := PI + k / 14.0 * PI
-		var bead := sphere(3.6, feat_mat, 10)
-		bead.position = Vector3(cos(a) * 18, sin(a) * 18, 0)
-		bead.scale = Vector3(1, 1, 0.5)
-		mouth_holder.add_child(bead)
-	moon.add_child(mouth_holder)
+	var moon_mat := art_mat("res://textures/moon.png", 0.55, true)
+	moon_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	moon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	moon_mat.emission_enabled = false
+	var mq := QuadMesh.new()
+	mq.size = Vector2(130, 130)
+	var mqi := MeshInstance3D.new()
+	mqi.mesh = mq
+	mqi.material_override = moon_mat
+	mqi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	moon.add_child(mqi)
 	moon.position = Vector3(lip.x + dir.x * 430, 40, lip.z + dir.y * 430)
 	root.add_child(moon)
 	moon.look_at(Vector3(lip.x, 40, lip.z), Vector3.UP, true)
@@ -722,7 +738,6 @@ static func set_pieces(b: TrackBuilder) -> Array:
 			if near.call(h, 925, 990): want = 1.0
 		rise[0] += (want - rise[0]) * min(1.0, ctx.dt * 1.2)
 		moon.position.y = 20 + rise[0] * 110
-		mouth_holder.scale = Vector3(1, 0.6 + rise[0] * 0.6, 1)
 		moon_light.light_energy = rise[0] * 0.5)
 
 	# ======== Popping Graves: glowing safe path, iron fence ========
@@ -768,20 +783,32 @@ static func set_pieces(b: TrackBuilder) -> Array:
 	var pond := cyl(pond_r, pond_r, 0.1, 48, lit.call(Color("#1c3a3a"), {emission = Color("#0a2a2a"), roughness = 0.05, metallic = 0.3}))
 	pond.position = Vector3(best.x, -0.2, best.y)
 	root.add_child(pond)
+	# the approved Meshy mausoleum, big and on the pond's edge nearest the road so you pass right by it
 	var mz := Node3D.new()
-	var island := cyl(9, 10, 0.6, 24, lit.call(Color("#3a4a30")))
+	var to_road := track.point_at(1392)
+	var mpos := best
+	var step := Vector2(to_road.x - best.x, to_road.z - best.y).normalized()
+	while track.clearance(mpos.x + step.x, mpos.y + step.y) > 17.0: mpos += step
+	var island := cyl(12, 13, 0.6, 24, lit.call(Color("#3a4a30")))
 	mz.add_child(island)
-	var maus := Models.model_node("mausoleum", {height = 13.0})
+	var maus := Models.model_node("mausoleum", {height = 22.0})
 	if maus != null: mz.add_child(maus)
-	mz.add_child(omni(Color("#7dff9a"), 3.0, 16.0, Vector3(0, 3, 6)))
-	mz.position = Vector3(best.x, -0.2, best.y)
-	var to_road := track.point_at(1400)
-	mz.rotation.y = atan2(to_road.x - best.x, to_road.z - best.y)
+	mz.add_child(omni(Color("#7dff9a"), 4.0, 24.0, Vector3(0, 5, 9)))
+	mz.position = Vector3(mpos.x, -0.2, mpos.y)
+	mz.rotation.y = atan2(to_road.x - mpos.x, to_road.z - mpos.y)
 	root.add_child(mz)
-	var wisp_mat: StandardMaterial3D = glow.call(Color("#9adfff"), 3.0, {no_fog = true})
+	var wisp_mat := art_mat("res://textures/wisp.png", 0.7, true)
+	wisp_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	wisp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wisp_mat.emission_enabled = false
+	var wisp_q := QuadMesh.new()
+	wisp_q.size = Vector2(1.8, 1.8)
 	var wisps := []
 	for k in 12:
-		var w := sphere(0.45, wisp_mat, 10)
+		var w := MeshInstance3D.new()
+		w.mesh = wisp_q
+		w.material_override = wisp_mat
+		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(w)
 		wisps.append({n = w, a = k / 12.0 * TAU, r = pond_r * (0.4 + (k % 3) * 0.2), s = 0.2 + (k % 4) * 0.07})
 	var wl := omni(Color("#9adfff"), 2.0, 20.0, Vector3(best.x, 2, best.y))
@@ -808,14 +835,27 @@ static func set_pieces(b: TrackBuilder) -> Array:
 			bb.n.scale = Vector3.ONE * (0.2 + fr * 0.9)
 			bb.n.visible = fr < 0.95)
 
-	# ======== the haunted manor itself, on the hill behind the ballroom ========
+	# ======== the haunted manor itself (the approved Meshy model): a tall crooked house on a floating
+	# rock, floating beyond the Grinning Door ========
 	if Models.has("manor"):
-		var mp := Vector3(95, 0, 235)
-		var mn := Models.model_node("manor", {height = 46.0})
-		mn.position = Vector3(mp.x, -0.3, mp.z)
-		mn.rotation.y = PI
-		root.add_child(mn)
-		root.add_child(omni(Color("#ffcf5a"), 4.0, 40.0, Vector3(mp.x, 14, mp.z - 22), 300.0))
+		var MH := 90.0
+		# it floats high over the grounds, straight ahead as you race up to the Grinning Door, so you see it
+		# from the start line and grow closer to it all the way in
+		var look_from := track.point_at(300.0)
+		var spot := Vector2(look_from.x + sin(look_from.heading) * 115.0, look_from.z + cos(look_from.heading) * 115.0)
+		if true:
+			var mn := Models.model_node("manor", {height = MH, extra = {emission = Color("#b8ff6a"), emission_energy = 0.12}})
+			# hover just above any road under it
+			var under := 0.0
+			for j in range(0, track.count, 2):
+				if Vector2(track.px[j] - spot.x, track.pz[j] - spot.y).length() < 30.0 + track.wo[j]: under = max(under, track.py[j] + 8.0)
+			mn.position = Vector3(spot.x, max(under, 4.0), spot.y)
+			# face the road coming toward the door
+			mn.rotation.y = atan2(look_from.x - spot.x, look_from.z - spot.y) + MANOR_YAW
+			root.add_child(mn)
+			root.add_child(omni(Color("#b8ff6a"), 5.0, 60.0, Vector3(spot.x, 40, spot.y) + Vector3(look_from.x - spot.x, 0, look_from.z - spot.y).normalized() * 30, 400.0))
+			var bob_base := mn.position.y
+			pieces.append(func(ctx): mn.position.y = bob_base + sin(ctx.time * 0.4) * 1.2)
 	# a cheering ghost crowd by the start line
 	var crowd := Models.model_node("ghost-crowd", {height = 4.5, extra = {emission = Color("#8fa8ff"), emission_energy = 0.3}})
 	if crowd != null:
