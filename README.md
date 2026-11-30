@@ -102,3 +102,16 @@ Then open http://localhost:8000 in Chrome.
 - Rides: go-karts, motorcycles, alien ships (placeholder shapes in now)
 - Items: all six are in (boost, invincibility, oil slick, lasso, swap, T-rex stomp), as simple shapes for now
 - Real art: cartoonish, clean 3D models made with Meshy
+
+## Sound and music
+
+Sound effects and music are free CC0 recordings from OpenGameArt (listed in [CREDITS.md](CREDITS.md)), mixed with sounds the game makes live: engines that rev with your speed (a buzzy go-kart, a motorcycle that
+shifts gears, a warbling alien ship), tire squeal when drifting, a sound for every item, a three-note countdown, lap and
+final-lap jingles, and original songs for the menu, Creakwood Manor and the podium. The music speeds up on the final lap.
+
+- **Sound settings:** press the View button (two little squares) or **M**, in the lobby or while paused.
+- **Split screen:** with 3 or 4 players, each player's sounds lean toward their side of the TV.
+- **Sound needs one click or key press** on the page first (browsers require it; a controller button doesn't count).
+- **Racer voices:** open [record.html](record.html) ("Record racer voices" in the lobby) and record lines for each racer.
+  They play in the next race on that computer.
+- Swapping in recorded sound files: see [audio/README.md](audio/README.md). Licenses: [CREDITS.md](CREDITS.md).

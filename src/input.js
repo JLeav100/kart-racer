@@ -10,17 +10,17 @@ export const KEYBOARD_LAYOUTS = [
     id: 'kb1', label: 'Keyboard 1',
     left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'],
     gas: ['KeyW'], brake: ['KeyS'], drift: ['Space', 'ShiftLeft'], item: ['KeyE'],
-    confirm: ['Space'], back: ['KeyX'], assist: ['KeyQ'], start: ['Escape'],
+    confirm: ['Space'], back: ['KeyX'], assist: ['KeyQ'], start: ['Escape'], sound: ['KeyM'],
   },
   {
     id: 'kb2', label: 'Keyboard 2',
     left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
     gas: ['ArrowUp'], brake: ['ArrowDown'], drift: ['ShiftRight', 'Slash'], item: ['Period'],
-    confirm: ['Enter'], back: ['Backspace'], assist: ['Quote'], start: ['Escape'],
+    confirm: ['Enter'], back: ['Backspace'], assist: ['Quote'], start: ['Escape'], sound: [],
   },
 ];
 
-const BUTTONS = ['left', 'right', 'up', 'down', 'gas', 'brake', 'drift', 'item', 'confirm', 'back', 'assist', 'start'];
+const BUTTONS = ['left', 'right', 'up', 'down', 'gas', 'brake', 'drift', 'item', 'confirm', 'back', 'assist', 'start', 'sound'];
 
 function emptyState() {
   const s = { steer: 0, gasAmt: 0, brakeAmt: 0 };
@@ -90,6 +90,7 @@ export class Input {
       s.confirm = btn(0);                                  // A
       s.back = btn(1);                                     // B
       s.start = btn(9);                                    // Menu
+      s.sound = btn(8);                                    // View (the two-squares button)
       this._store(id, 'Controller ' + (gp.index + 1), 'gamepad', gp.index, s);
     }
     for (const d of this.devices.values()) {
