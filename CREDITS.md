@@ -39,3 +39,14 @@ Only files the family made or files marked CC0 may be added. List every new file
 ## Code
 
 - [three.js](https://threejs.org/), MIT license (`lib/three.LICENSE`).
+- [Godot Engine](https://godotengine.org/) 4.5, MIT license (the Mac version in `godot/`).
+
+## Fonts (Godot version)
+
+| File | Source | License |
+|---|---|---|
+| `godot/fonts/LilitaOne-Regular.ttf` | [Lilita One](https://fonts.google.com/specimen/Lilita+One) by Juan Montoreano | SIL Open Font License (`godot/fonts/OFL-LilitaOne.txt`) |
+| `godot/fonts/Nunito.ttf` | [Nunito](https://fonts.google.com/specimen/Nunito) by Vernon Adams and others | SIL Open Font License (`godot/fonts/OFL-Nunito.txt`) |
+
+The Godot version reuses the sound files above (copied into `godot/audio/`). Its few extra sounds
+(`spark1-3.wav`, `wisp.wav`, `rescue.wav`, `rexsteps.wav`, `saucer-loop.wav`) were made in code for this game.

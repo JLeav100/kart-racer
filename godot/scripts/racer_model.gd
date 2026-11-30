@@ -1,0 +1,243 @@
+# The 3D racer: vehicle + seated driver + effects (sparks, boost flame, rocket, shield, player tag).
+class_name RacerModel
+extends RefCounted
+
+const TAG_LAYER_BASE := 1 # player i's tag is on render layer bit (1 + i); their own camera hides it
+
+var root := Node3D.new()
+var body := Node3D.new()
+var spin: Node3D = null
+var sparks: Array[Sprite3D] = []
+var spark_mat: StandardMaterial3D
+var flame: MeshInstance3D
+var flame_light: OmniLight3D
+var rocket: Node3D = null
+var shield: MeshInstance3D
+var emblem: Node3D = null
+var tag: Label3D = null
+var marker: MeshInstance3D = null
+
+static var _spark_tex: Texture2D
+static var _shadow_tex: Texture2D
+static var _flame_mat: StandardMaterial3D
+static var _shield_mat: StandardMaterial3D
+static var _glass_mat: StandardMaterial3D
+static var _lid_mat: StandardMaterial3D
+
+static func radial_texture(inner: Color, outer: Color, size := 64) -> Texture2D:
+	var g := Gradient.new()
+	g.set_color(0, inner)
+	g.set_color(1, outer)
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	t.width = size
+	t.height = size
+	return t
+
+static func _init_shared() -> void:
+	if _spark_tex != null: return
+	_spark_tex = radial_texture(Color(1, 1, 1, 1), Color(1, 1, 1, 0))
+	_shadow_tex = radial_texture(Color(0, 0, 0, 0.5), Color(0, 0, 0, 0))
+	_flame_mat = StandardMaterial3D.new()
+	_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_flame_mat.albedo_color = Color("#ffb02e")
+	_flame_mat.emission_enabled = true
+	_flame_mat.emission = Color("#ff9a1e")
+	_flame_mat.emission_energy_multiplier = 4.0
+	_flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_flame_mat.albedo_color.a = 0.85
+	_shield_mat = StandardMaterial3D.new()
+	_shield_mat.albedo_color = Color(0.48, 0.91, 1.0, 0.12)
+	_shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_shield_mat.emission_enabled = true
+	_shield_mat.emission = Color("#3fc8ff")
+	_shield_mat.emission_energy_multiplier = 0.4
+	_shield_mat.rim_enabled = true
+	_shield_mat.rim = 1.0
+	_shield_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_shield_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	_glass_mat = StandardMaterial3D.new()
+	_glass_mat.albedo_color = Color(0.75, 0.96, 1.0, 0.1)
+	_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glass_mat.roughness = 0.05
+	_glass_mat.metallic = 0.3
+	_glass_mat.metallic_specular = 1.0
+	_glass_mat.rim_enabled = true
+	_glass_mat.rim = 0.25
+	_lid_mat = StandardMaterial3D.new()
+	_lid_mat.albedo_color = Color("#5b6577")
+	_lid_mat.roughness = 0.4
+	_lid_mat.metallic = 0.6
+
+func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> void:
+	_init_shared()
+	root.add_child(body)
+	var c: Dictionary = vehicle.model
+	var tint: Color = Color.WHITE.lerp(character.color, 0.6)
+	var vm := Models.model_node(vehicle.id, {length = c.get("length"), width = c.get("width"), yaw = c.yaw, tint = tint,
+		extra = {roughness = 0.45, metallic = 0.15}} if c.has("length") else {width = c.width, yaw = c.yaw, tint = tint, extra = {roughness = 0.45, metallic = 0.15}})
+	if vm != null:
+		body.add_child(vm)
+		if vehicle.id == "saucer": spin = vm.get_meta("mesh")
+	if c.has("dome"):
+		var r: float = c.dome.x
+		var y: float = c.dome.y
+		var dome := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = r; sm.height = r * 2; sm.is_hemisphere = true; sm.radial_segments = 32; sm.rings = 12
+		dome.mesh = sm
+		dome.material_override = _glass_mat
+		dome.position.y = y
+		dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var lid := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = r + 0.03; cm.bottom_radius = r + 0.03; cm.height = 0.06; cm.radial_segments = 32
+		lid.mesh = cm
+		lid.material_override = _lid_mat
+		lid.position.y = y - 0.02
+		body.add_child(lid)
+		body.add_child(dome)
+	var driver := Models.model_node(character.id, {height = character.seated})
+	if driver != null:
+		driver.position = c.seat
+		if c.has("driver_scale"): driver.scale = Vector3.ONE * c.driver_scale
+		body.add_child(driver)
+
+	# soft contact shadow under the racer (real shadows come from the sun)
+	var sh := Decal.new()
+	sh.texture_albedo = _shadow_tex
+	sh.size = Vector3(3.0, 2.0, 3.6)
+	sh.position.y = 0.0
+	sh.modulate = Color(1, 1, 1, 0.8)
+	sh.upper_fade = 0.5
+	sh.lower_fade = 0.5
+	root.add_child(sh)
+
+	spark_mat = StandardMaterial3D.new()
+	spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	spark_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	spark_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	spark_mat.albedo_texture = _spark_tex
+	for p in c.sparks:
+		var s := Sprite3D.new()
+		s.texture = _spark_tex
+		s.pixel_size = 0.018
+		s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		s.shaded = false
+		s.transparent = true
+		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		s.modulate = Color(2, 2, 2)
+		s.position = Vector3(p.x, 0.25, p.y)
+		s.visible = false
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(s)
+		sparks.append(s)
+
+	flame = MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0; cone.bottom_radius = 0.3; cone.height = 1.4; cone.radial_segments = 12
+	flame.mesh = cone
+	flame.material_override = _flame_mat
+	flame.rotation.x = -PI / 2 # tip points backwards (-z)
+	flame.position = c.exhaust + Vector3(0, 0, -0.6)
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame.visible = false
+	body.add_child(flame)
+	flame_light = OmniLight3D.new()
+	flame_light.light_color = Color("#ffa040")
+	flame_light.light_energy = 2.5
+	flame_light.omni_range = 5.0
+	flame_light.position = c.exhaust + Vector3(0, 0.3, -0.8)
+	flame_light.visible = false
+	body.add_child(flame_light)
+
+	if Models.has("rocket"):
+		rocket = Node3D.new()
+		var rm := Models.model_node("rocket", {height = 1.8, floor = false})
+		rm.rotation.x = PI / 2 # nose forward
+		rocket.add_child(rm)
+		rocket.position = c.exhaust + Vector3(0, 0.75, 0.3)
+		rocket.visible = false
+		body.add_child(rocket)
+		flame.position = rocket.position + Vector3(0, 0, -0.9 - 0.6)
+		flame.scale = Vector3(0.6, 0.85, 0.6)
+
+	shield = MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = 2.0; sp.height = 4.0
+	shield.mesh = sp
+	shield.material_override = _shield_mat
+	shield.position.y = 0.9
+	shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shield.visible = false
+	root.add_child(shield)
+	if Models.has("shield"):
+		emblem = Models.model_node("shield", {height = 0.7, floor = false})
+		emblem.position.y = 1.5
+		shield.add_child(emblem)
+
+	if player_index >= 0:
+		tag = Label3D.new()
+		tag.text = "P%d" % (player_index + 1)
+		tag.font = load("res://fonts/LilitaOne-Regular.ttf")
+		tag.font_size = 72
+		tag.outline_size = 18
+		tag.modulate = Color.WHITE
+		tag.outline_modulate = Roster.PLAYER_COLORS[player_index]
+		tag.pixel_size = 0.0075
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.no_depth_test = true
+		tag.fixed_size = false
+		tag.position.y = 2.9
+		tag.layers = 1 << (TAG_LAYER_BASE + player_index)
+		root.add_child(tag)
+
+func set_shadows(on: bool) -> void:
+	for n in body.find_children("*", "GeometryInstance3D", true, false):
+		if n is MeshInstance3D and n != flame and n != shield:
+			(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func sync(k: Kart, dt: float, time: float) -> void:
+	var st := k.stats
+	var bob: float = st.hover + sin(time * 3 + k.x) * 0.12 if st.hover > 0 else 0.0
+	root.position = Vector3(k.x, k.ground_y + k.y + bob, k.z)
+	var r := root.rotation
+	r.x += (k.pitch - r.x) * min(1.0, 10 * dt)
+	r.z += (k.roll - r.z) * min(1.0, 10 * dt)
+	r.y = k.heading
+	root.rotation_order = EULER_ORDER_YXZ
+	root.rotation = r
+	body.rotation_order = EULER_ORDER_YXZ
+	var br := Vector3.ZERO
+	br.y = (-k.drift_dir * 0.38 if k.drifting else 0.0) + k.spin_time * PI * 4
+	br.z = k.steer_vis * st.lean * min(1.0, abs(k.speed) / 10.0)
+	br.x = -clampf(k.vy * 0.02, -0.06, 0.06)
+	body.rotation = br
+	var sq := min(1.0, k.squash_time / 0.3) if k.squash_time > 0 else 0.0
+	body.scale = Vector3(1 + 0.45 * sq, 1 - 0.7 * sq, 1 + 0.45 * sq)
+	if spin != null: spin.rotation.y += dt * 4
+	var tier := k.drift_tier()
+	var show_sparks := k.drifting and k.y < 0.1
+	for s in sparks:
+		s.visible = show_sparks
+		if show_sparks:
+			var col: Color = Kart.DRIFT_TIERS[tier].color
+			s.modulate = Color(col.r * 2.5, col.g * 2.5, col.b * 2.5)
+			var sc := (0.7 + tier * 0.25 if tier > 0 else 0.35) * (0.7 + randf() * 0.6)
+			s.scale = Vector3.ONE * sc
+	flame.visible = k.boost_time > 0
+	flame_light.visible = flame.visible
+	if flame.visible:
+		var base := 0.85 if rocket != null else 1.0
+		flame.scale.y = base * (0.7 + randf() * 0.7)
+	if rocket != null: rocket.visible = flame.visible
+	shield.visible = k.shield_time > 0
+	if shield.visible:
+		_shield_mat.albedo_color.a = 0.1 + sin(time * 10) * 0.04
+		if emblem != null: emblem.rotation.y = time * 2.5
+	# blink while in ghost mode after a rescue
+	body.visible = not (k.ghost_time > 0) or int(floor(time * 12)) % 2 == 0

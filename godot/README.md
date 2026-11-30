@@ -1,0 +1,55 @@
+# Leavitt Lanes (Godot version)
+
+The Godot 4 rebuild of Leavitt Lanes, made for couch play on a Mac hooked up to the TV with up to four
+Xbox controllers. The web version (`index.html`, `src/`) is the gameplay reference and keeps working
+on GitHub Pages until this version is approved.
+
+## Playing on the Mac
+
+1. Download `Leavitt Lanes.zip` and double-click it. You get **Leavitt Lanes.app**. Drag it into your
+   Applications folder.
+2. The first time only: the Mac doesn't know us yet, so it blocks the game.
+   - Double-click **Leavitt Lanes**. When the Mac says it can't check the app, click **Done** (or **OK**).
+   - Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to
+     "Leavitt Lanes was blocked". Type your Mac password if it asks, then click **Open Anyway** again.
+   - After that it opens with a normal double-click.
+3. Turn on the Xbox controllers (they connect over Bluetooth in **System Settings → Bluetooth**).
+4. Each player presses **A** to join. The game opens full screen; press **F** to switch to a window.
+
+Controls: stick or d-pad steers, **A** or right trigger is gas, **B** or left trigger is brake, either
+bumper hops and drifts, **X** uses an item, **Y** turns the driving helper on or off in the lobby,
+**Menu** pauses. In the pause menu, **Y** switches the graphics between Best and Faster (use Faster if
+four players feels slow). Keyboards work too for testing (WASD + Space + E, or the arrow keys + Enter).
+
+## How it's put together
+
+- `scripts/track.gd`, `kart.gd`, `ai.gd`, `items.gd`, `trackfx.gd`: the race itself, ported line by line from
+  the web version so the karts, drifting, computer racers, driving helper and items behave the same.
+- `scripts/creakwood.gd`: the Creakwood Manor track (layout, hazards, rooms, set pieces).
+- `scripts/track_builder.gd`: builds the road, walls and rooms, plus the sky, sun and shadows.
+- `scripts/racer_model.gd`, `models.gd`: racers in their rides, using the full-detail Meshy models in `models/`
+  (made from `art/models/` by `tools/make_godot_models.py`: racers lose their legs so they sit, the saucer gets
+  a glass dome).
+- `scripts/game.gd`: lobby, split screen (one camera per player), HUD, results, pause.
+- `scripts/sfx.gd`: sounds, music and engine sounds (the same CC0 recordings as the web game).
+
+## Building the Mac app (from Linux or a Mac)
+
+You need Godot 4.5.1 and its export templates.
+
+```
+godot --headless --path godot --import
+godot --headless --path godot --export-release "macOS" "build/Leavitt Lanes.zip"
+```
+
+The app is signed "ad-hoc" (no Apple developer account), which is why the Mac asks once before opening it.
+
+## Testing in the cloud without a screen
+
+```
+# a whole race with every racer driven by the computer, physics only
+godot --headless --path godot -- --auto=sim --players=4 --cpus=4 --botplayers
+# screenshots (needs a GPU or a software Vulkan driver)
+godot --path godot -- --auto=race --players=4 --cpus=4 --seconds=30 --botplayers --warp --shots=/tmp/shots
+godot --path godot -- --auto=lobby --players=2 --shots=/tmp/shots
+```
