@@ -5,17 +5,25 @@
 class_name Kart
 extends RefCounted
 
+# Drift boosts: hold a drift long enough for blue, then orange, then purple sparks. Bigger sparks, longer boost.
 const DRIFT_TIERS = [
 	{time = 0.0, boost = 0.0, color = Color("#ffffff")},
-	{time = 0.6, boost = 0.6, color = Color("#3ee8ff")},
-	{time = 1.3, boost = 1.0, color = Color("#ffd23d")},
-	{time = 2.2, boost = 1.4, color = Color("#ff4fd8")},
+	{time = 0.65, boost = 0.75, color = Color("#3ee8ff")},
+	{time = 1.35, boost = 1.25, color = Color("#ff9a1f")},
+	{time = 2.2, boost = 1.8, color = Color("#d64fff")},
 ]
+# How much normal (not drifting) steering fades at top speed. At full speed a kart turns about 40% as
+# sharply as when slow, so tight corners need a drift or a touch of brake. Drifting keeps its full turn.
+const HIGH_SPEED_FADE := 0.58
+const CANDY_MAX := 10
+const CANDY_SPEED := 0.006 # top speed +0.6% per candy
 const NO_INPUT = {steer = 0.0, gas = 0.0, brake = 0.0, drift = false, item = false}
 
 var name := ""
 var character: Dictionary
 var vehicle: Dictionary
+var engine: Dictionary
+var wheels: Dictionary
 var stats: Dictionary
 var is_human := false
 var player_index := -1
@@ -77,12 +85,35 @@ var hazard_immune := {}
 var wisp_cool := {}
 var blackout := 0.0
 var pd := {} # last track distance per set-piece trigger
+# racing extras
+var skill := {}          # computer racer difficulty (see AI.SKILLS); empty for players
+var rival = null         # a computer rival chases this kart (the player it picked)
+var draft_time := 0.0    # time spent in someone's slipstream
+var gas_since = null     # race time the gas went down during the countdown (rocket start)
+var candy := 0
+var ai_drift := 0.0      # computer/helper drift bookkeeping
+var ai_drift_bad := 0.0
+var branch = null        # Track of the shortcut this kart is on (null = main road)
+var b_index := -1
+var b_dist := 0.0
+var b_lat := 0.0
+var item_count := 0      # items with several uses (Dino Eggs)
+var item_held := false   # holding the item button: the item trails behind you and blocks one hit
+var item_hold_time := 0.0
+var aim := 0.0           # stick up = throw forward (+1), stick down = drop backward (-1)
+var bolt_time := 0.0     # Frankie's Bolt: big and electric
+var ghostly_time := 0.0  # Ghost Mode item: see-through, pass through things
+var stuck_web := 0.0
 
 func _init(opts: Dictionary) -> void:
 	name = opts.get("name", "")
 	character = opts.character
 	vehicle = opts.vehicle
-	stats = vehicle.stats.duplicate()
+	engine = opts.get("engine", Roster.ENGINES[0])
+	wheels = opts.get("wheels", Roster.WHEELS[0])
+	stats = opts.stats.duplicate() if opts.has("stats") else vehicle.stats.duplicate()
+	if not stats.has("drift"): stats.drift = 1.0
+	if not stats.has("mass"): stats.mass = 1.0
 	is_human = opts.get("is_human", false)
 	player_index = opts.get("player_index", -1)
 	device_id = opts.get("device_id", "")
@@ -104,6 +135,9 @@ func reset() -> void:
 	steer_vis = 0; wheel_spin = 0
 	events = []
 	ramp_prev = null; last_good = null; stuck_time = 0; hazard_immune = {}; wisp_cool = {}; blackout = 0; pd = {}
+	draft_time = 0; gas_since = null; candy = 0; ai_drift = 0; ai_drift_bad = 0
+	branch = null; b_index = -1; b_dist = 0; b_lat = 0
+	item_count = 0; item_held = false; item_hold_time = 0; aim = 0; bolt_time = 0; ghostly_time = 0; stuck_web = 0
 
 func place_on_grid(track: Track, dist: float, lateral: float) -> void:
 	reset()
@@ -134,6 +168,20 @@ func drift_tier() -> int:
 		if drift_time >= DRIFT_TIERS[i].time: t = i
 	return t
 
+# Normal steering turn rate (radians a second) at a speed, not drifting.
+static func turn_rate_for(st: Dictionary, spd: float) -> float:
+	var a: float = abs(spd)
+	var low: float = min(1.0, a / 5.0)
+	var f: float = clampf(a / st.maxSpeed, 0.0, 1.3)
+	return st.turn * low * max(0.25, 1.0 - HIGH_SPEED_FADE * pow(f, 1.5))
+
+# Drift turn rate at a steer amount s (-1 = wide, +1 = tight) relative to the drift direction.
+static func drift_rate_for(st: Dictionary, s: float) -> float:
+	return st.turn * st.drift * (0.62 + 0.42 * s)
+
+func top_speed() -> float:
+	return stats.maxSpeed * speed_scale * (1.0 + CANDY_SPEED * candy)
+
 func give_boost(seconds: float) -> void:
 	boost_time = max(boost_time, seconds)
 	events.append("boost")
@@ -149,19 +197,24 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	var st := stats
 	boost_time = max(0.0, boost_time - dt)
 	shield_time = max(0.0, shield_time - dt)
+	bolt_time = max(0.0, bolt_time - dt)
+	ghostly_time = max(0.0, ghostly_time - dt)
+	stuck_web = max(0.0, stuck_web - dt)
 	stun_time = max(0.0, stun_time - dt)
 	spin_time = max(0.0, spin_time - dt)
 	squash_time = max(0.0, squash_time - dt)
 	var boosting := boost_time > 0
-	var shielded := shield_time > 0
+	var shielded := shield_time > 0 or bolt_time > 0
 	var slowed_by_grass := offroad and not boosting and not shielded
 	gas_in = ctl.gas
 
-	var top: float = st.maxSpeed * speed_scale
+	var top: float = top_speed()
 	if slowed_by_grass: top *= st.offroad
 	if boosting: top *= 1.32
 	if shielded: top *= 1.08
+	if ghostly_time > 0: top *= 1.05
 	if stun_time > 0: top *= 0.35
+	if stuck_web > 0: top *= 0.45
 
 	# --- speed ---
 	var gas: float = ctl.gas
@@ -195,21 +248,24 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	# --- steering ---
 	var abs_s: float = abs(speed)
 	var low_speed: float = min(1.0, abs_s / 5.0)
-	var sf: float = low_speed * (1.0 - 0.22 * min(1.0, abs_s / st.maxSpeed))
 	var dir_sign := 1.0 if speed >= 0 else -1.0
 	var trn: float
 	if drifting:
 		var s: float = ctl.steer * drift_dir
-		trn = drift_dir * st.turn * (0.85 + 0.6 * s)
+		trn = drift_dir * drift_rate_for(st, s) * low_speed
 		var before := drift_tier()
-		drift_time += dt * (0.8 + 0.4 * max(0.0, s))
+		drift_time += dt * (0.75 + 0.5 * max(0.0, s)) * (0.85 + 0.15 * st.drift)
 		if drift_tier() > before: events.append("spark%d" % drift_tier())
 		var target_lat := -drift_dir * speed * 0.05
 		lat += (target_lat - lat) * min(1.0, 4 * dt)
 	else:
-		trn = ctl.steer * st.turn
+		trn = ctl.steer * turn_rate_for(st, speed)
 		lat *= exp(-st.grip * dt)
-	heading -= trn * (low_speed if drifting else sf) * dir_sign * dt
+		# yanking the wheel at high speed scrubs a little speed: drifting is the fast way round
+		var hard: float = abs(ctl.steer) - 0.7
+		if hard > 0 and abs_s > top * 0.75 and not boosting:
+			speed -= sign(speed) * hard * 9.0 * dt
+	heading -= trn * dir_sign * dt
 	steer_vis += ((drift_dir if drifting else float(ctl.steer)) - steer_vis) * min(1.0, 10 * dt)
 
 	# --- move ---

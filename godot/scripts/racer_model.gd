@@ -196,6 +196,14 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 		tag.layers = 1 << (TAG_LAYER_BASE + player_index)
 		root.add_child(tag)
 
+# Each engine has its own boost flame color.
+func set_flame(color: Color) -> void:
+	var m := _flame_mat.duplicate() as StandardMaterial3D
+	m.albedo_color = Color(color.lightened(0.3), 0.85)
+	m.emission = color
+	flame.material_override = m
+	flame_light.light_color = color
+
 func set_shadows(on: bool) -> void:
 	for n in body.find_children("*", "GeometryInstance3D", true, false):
 		if n is MeshInstance3D and n != flame and n != shield:

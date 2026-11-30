@@ -17,6 +17,7 @@ var items: Items
 
 var slots: Array = [null, null, null, null]
 var cpu_count := 4
+var cpu_level := 1 # index in AI.SKILL_ORDER: Pup, Wolf, T-Rex
 var karts: Array = []
 var humans: Array = []
 var order: Array = []
@@ -366,7 +367,7 @@ func update_lobby(dt: float) -> void:
 					for o in slots: if o != null: used[o.char] = true
 					var ch := free % Roster.CHARACTERS.size()
 					while used.has(ch): ch = (ch + 1) % Roster.CHARACTERS.size()
-					slots[free] = {device_id = id, char = ch, veh = 0, assist = false, ready = false}
+					slots[free] = {device_id = id, char = ch, veh = 0, eng = 0, whl = 0, row = 0, assist = false, ready = false}
 					joined += 1
 					cpu_count = min(cpu_count, MAX_RACERS - joined)
 					sfx.play("join")
@@ -379,24 +380,33 @@ func update_lobby(dt: float) -> void:
 		if input.pressed(id, "item"):
 			cpu_count = (cpu_count + 1) % (MAX_RACERS - joined + 1)
 			sfx.play("select")
+		if input.pressed(id, "drift") and not input.pressed(id, "confirm"):
+			cpu_level = (cpu_level + 1) % AI.SKILL_ORDER.size()
+			sfx.play("select")
 		if input.pressed(id, "start"):
 			for o in slots: if o != null: o.ready = true
 			start_timer = 0
 		if not s.ready:
+			# up/down picks a row (racer, ride, engine, wheels), left/right changes it
+			if input.pressed(id, "up"):
+				s.row = posmod(s.row - 1, 4); sfx.play("tick")
+			if input.pressed(id, "down"):
+				s.row = posmod(s.row + 1, 4); sfx.play("tick")
 			var step := -1 if input.pressed(id, "left") else (1 if input.pressed(id, "right") else 0)
 			if step != 0:
-				var taken := {}
-				for o in slots: if o != null and o != s: taken[o.char] = true
-				var c: int = s.char
-				for n in Roster.CHARACTERS.size():
-					c = posmod(c + step, Roster.CHARACTERS.size())
-					if not taken.has(c): break
-				s.char = c
+				match s.row:
+					0:
+						var taken := {}
+						for o in slots: if o != null and o != s: taken[o.char] = true
+						var c: int = s.char
+						for n in Roster.CHARACTERS.size():
+							c = posmod(c + step, Roster.CHARACTERS.size())
+							if not taken.has(c): break
+						s.char = c
+					1: s.veh = posmod(s.veh + step, Roster.VEHICLES.size())
+					2: s.eng = posmod(s.eng + step, Roster.ENGINES.size())
+					3: s.whl = posmod(s.whl + step, Roster.WHEELS.size())
 				sfx.play("select")
-			if input.pressed(id, "up"):
-				s.veh = posmod(s.veh - 1, Roster.VEHICLES.size()); sfx.play("select")
-			if input.pressed(id, "down"):
-				s.veh = posmod(s.veh + 1, Roster.VEHICLES.size()); sfx.play("select")
 			if input.pressed(id, "confirm"):
 				s.ready = true; sfx.play("ready")
 			elif input.pressed(id, "back"):
@@ -484,14 +494,53 @@ func draw_lobby(all_ready: bool) -> void:
 		var st := Hud.label("Starting in %d…" % int(ceil(start_timer)), int(em * 2), Color("#ffe27a"))
 		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bottom.add_child(st)
-	bottom.add_child(_button_line(["Computer racers: %d   (press " % cpu_count, "X", " to change)"], int(em)))
-	bottom.add_child(_button_line(["Stick: pick racer and ride  ·  ", "A", " ready  ·  ", "B", " back  ·  Race starts when everyone is ready"], int(em * 0.8), Color(1, 1, 1, 0.85)))
+	var lvl: Dictionary = AI.SKILLS[AI.SKILL_ORDER[cpu_level]]
+	var lvl_desc = {pup = "easy, no drifting", wolf = "drifts and races hard", trex = "drifts every corner, sneaky with items"}
+	bottom.add_child(_button_line(["Computer racers: %d (" % cpu_count, "X", ")   ·   Level: %s, %s (bumper)" % [lvl.name, lvl_desc[lvl.id]]], int(em)))
+	bottom.add_child(_button_line(["Stick up/down: pick a row  ·  left/right: change it  ·  ", "A", " ready  ·  ", "B", " back"], int(em * 0.8), Color(1, 1, 1, 0.85)))
 	bottom.add_child(_button_line(["Driving: ", "A", "/RT gas  ·  ", "B", "/LT brake  ·  bumper = hop & drift  ·  ", "X", " use item  ·  Menu = pause  ·  F = full screen"], int(em * 0.7), Color(1, 1, 1, 0.8)))
 	lobby_ui.add_child(bottom)
 	bottom.size = Vector2(S.x * 0.94, 0)
 	await get_tree().process_frame
 	if is_instance_valid(bottom):
 		bottom.position = Vector2(S.x * 0.03, S.y - bottom.size.y - S.y * 0.03)
+
+# one choice row in a player's panel: "◀ Rocket Engine ▶", highlighted when it is the row being changed
+func _choice_line(text: String, active: bool, size: int, pc: Color, title := false) -> Control:
+	var l := Hud.label(("◀ " + text + " ▶") if active else text, size, Color.WHITE if active else Color(1, 1, 1, 0.8), title, 6 if active else 4)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if active:
+		var sb := Hud.rounded(Color(pc, 0.45), 8)
+		sb.content_margin_left = 6; sb.content_margin_right = 6
+		l.add_theme_stylebox_override("normal", sb)
+	return l
+
+# the six stat bars (Speed, Acceleration, Handling, Drift, Weight, Off-road) in two columns
+func _stat_bars(b: Dictionary, em: float, pc: Color) -> Control:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", int(em * 0.5))
+	grid.add_theme_constant_override("v_separation", int(em * 0.1))
+	for key in Roster.STAT_KEYS:
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", int(em * 0.25))
+		var l := Hud.label(Roster.STAT_NAMES[key], int(em * 0.55), Color(1, 1, 1, 0.85), false, 0)
+		l.custom_minimum_size.x = em * 3.4
+		hb.add_child(l)
+		var bar := Control.new()
+		bar.custom_minimum_size = Vector2(em * 3.0, em * 0.45)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var val: int = b[key]
+		var col := pc.lightened(0.15)
+		bar.draw.connect(func():
+			var w := bar.size.x
+			var h := bar.size.y
+			bar.draw_rect(Rect2(0, 0, w, h), Color(0, 0, 0, 0.45))
+			for n in val:
+				bar.draw_rect(Rect2(n * w / 10.0 + 1, 1, w / 10.0 - 2, h - 2), col))
+		hb.add_child(bar)
+		grid.add_child(hb)
+	return grid
 
 func _slot_panel(i: int, em: float, S: Vector2) -> Control:
 	var pc: Color = Roster.PLAYER_COLORS[i]
@@ -525,39 +574,49 @@ func _slot_panel(i: int, em: float, S: Vector2) -> Control:
 		return panel
 	var c: Dictionary = Roster.CHARACTERS[s.char]
 	var v: Dictionary = Roster.VEHICLES[s.veh]
+	var e: Dictionary = Roster.ENGINES[s.get("eng", 0)]
+	var w: Dictionary = Roster.WHEELS[s.get("whl", 0)]
+	var row: int = s.get("row", 0)
 	var pic_row := HBoxContainer.new()
 	pic_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	pic_row.add_theme_constant_override("separation", int(em * 0.4))
-	var arrow_l := Hud.label("◀" if not s.ready else " ", int(em * 1.2), Color(1, 1, 1, 0.6))
-	pic_row.add_child(arrow_l)
 	var pic := TextureRect.new()
 	pic.texture = Roster.portrait(c.id)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	pic.custom_minimum_size = Vector2(em * 3.6, em * 3.6)
+	pic.custom_minimum_size = Vector2(em * 2.8, em * 2.8)
 	var clip := PanelContainer.new()
-	var csb := Hud.rounded(Color(0.2, 0.15, 0.3, 1), int(em * 0.6))
+	var csb := Hud.rounded(Color(0.2, 0.15, 0.3, 1), int(em * 0.5))
 	clip.add_theme_stylebox_override("panel", csb)
 	clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	clip.add_child(pic)
 	pic_row.add_child(clip)
-	var arrow_r := Hud.label("▶" if not s.ready else " ", int(em * 1.2), Color(1, 1, 1, 0.6))
-	pic_row.add_child(arrow_r)
+	var name_box := VBoxContainer.new()
+	name_box.add_theme_constant_override("separation", 0)
+	name_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	name_box.add_child(_choice_line(c.name, row == 0 and not s.ready, int(em * 1.15), pc, true))
+	var cls := Hud.label(Roster.class_of(c.id).name + " racer", int(em * 0.65), Color(1, 1, 1, 0.7), false, 0)
+	cls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_box.add_child(cls)
+	pic_row.add_child(name_box)
 	vb.add_child(pic_row)
-	var nm := Hud.label(c.name, int(em * 1.25))
-	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(nm)
 	var vr := HBoxContainer.new()
 	vr.alignment = BoxContainer.ALIGNMENT_CENTER
 	var vic := TextureRect.new()
 	vic.texture = Roster.portrait(v.id)
 	vic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	vic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	vic.custom_minimum_size = Vector2(em * 1.6, em * 1.6)
-	vr.add_child(Hud.label("▲ " if not s.ready else "", int(em * 0.7), Color(1, 1, 1, 0.5)))
+	vic.custom_minimum_size = Vector2(em * 1.3, em * 1.3)
 	vr.add_child(vic)
-	vr.add_child(Hud.label(" " + v.name + (" ▼" if not s.ready else ""), int(em), Color.WHITE, false))
+	vr.add_child(_choice_line(v.name, row == 1 and not s.ready, int(em * 0.85), pc))
 	vb.add_child(vr)
+	vb.add_child(_choice_line(e.name, row == 2 and not s.ready, int(em * 0.85), pc))
+	vb.add_child(_choice_line(w.name, row == 3 and not s.ready, int(em * 0.85), pc))
+	var tip_text: String = "Light, medium or heavy changes your stats" if row == 0 else ("Kart, motorcycle or alien ship" if row == 1 else (e if row == 2 else w).desc)
+	var tip := Hud.label(tip_text if not s.ready else " ", int(em * 0.6), Color(1, 1, 1, 0.65), false, 0)
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(tip)
+	vb.add_child(_stat_bars(Roster.bars(s.char, s.veh, s.get("eng", 0), s.get("whl", 0)), em, pc))
 	var asst := _button_line(["Y", " Driving helper: " + ("ON" if s.assist else "OFF")], int(em * 0.85), Color("#ffe27a") if s.assist else Color(1, 1, 1, 0.75))
 	vb.add_child(asst)
 	if s.ready:
@@ -588,20 +647,36 @@ func start_race() -> void:
 	var cpus := []
 	for i in cpu_count:
 		var ci: int = cpu_chars[i % cpu_chars.size()] if not cpu_chars.is_empty() else i % Roster.CHARACTERS.size()
-		var k := Kart.new({name = Roster.CHARACTERS[ci].name, character = Roster.CHARACTERS[ci], vehicle = Roster.VEHICLES[randi() % Roster.VEHICLES.size()]})
-		k.ai_lane = (randf() * 2 - 1) * 4
+		var sk: Dictionary = AI.SKILLS[AI.SKILL_ORDER[cpu_level]]
+		var vi := randi() % Roster.VEHICLES.size()
+		var ei := randi() % Roster.ENGINES.size()
+		var wi := randi() % Roster.WHEELS.size()
+		var k := Kart.new({name = Roster.CHARACTERS[ci].name, character = Roster.CHARACTERS[ci], vehicle = Roster.VEHICLES[vi],
+			stats = Roster.build_stats(ci, vi, ei, wi), engine = Roster.ENGINES[ei], wheels = Roster.WHEELS[wi]})
+		k.skill = sk
+		k.ai_lane = (randf() * 2 - 1) * (4.0 if sk.id == "pup" else 2.5)
 		k.ai_phase = randf() * 10
-		k.base_scale = 0.9 + randf() * 0.06
+		k.base_scale = sk.base[0] + randf() * (sk.base[1] - sk.base[0])
 		cpus.append(k)
 	humans = []
 	for h in hs:
 		var k := Kart.new({name = "P%d" % (h.index + 1), character = Roster.CHARACTERS[h.char], vehicle = Roster.VEHICLES[h.veh],
+			stats = Roster.build_stats(h.char, h.veh, h.get("eng", 0), h.get("whl", 0)),
+			engine = Roster.ENGINES[h.get("eng", 0)], wheels = Roster.WHEELS[h.get("whl", 0)],
 			is_human = true, player_index = h.index, device_id = h.device_id, assist = h.assist})
+		if test.has("botplayers"): k.skill = AI.SKILLS[test.get("botskill", "trex")]
 		humans.append(k)
+	# a rival: on Wolf and T-Rex one computer racer picks a player to chase all race
+	if cpu_level >= 1 and not cpus.is_empty() and not humans.is_empty():
+		var best: Kart = cpus[0]
+		for c in cpus: if c.base_scale > best.base_scale: best = c
+		best.rival = humans[randi() % humans.size()]
+		best.base_scale += 0.01
 	karts = cpus + humans
 	for i in karts.size():
 		var k: Kart = karts[i]
 		k.model = RacerModel.new(k.character, k.vehicle, k.player_index if k.is_human else -1)
+		k.model.set_flame(k.engine.flame)
 		var row := i / 2
 		var col := i % 2
 		k.place_on_grid(track, -8 - row * 7 - col * 3, 3.6 if col else -3.6)
@@ -609,6 +684,7 @@ func start_race() -> void:
 		world.add_child(k.model.root)
 		k.model.sync(k, 0, 0)
 	race_time = -3.6
+	if has_meta("rival_told"): remove_meta("rival_told")
 	last_count = 4
 	finish_order = []
 	end_timer = 0
@@ -661,19 +737,27 @@ func step_race(dt: float) -> void:
 	fx.pre_step(race_time)
 	var best_human := -INF
 	for h in humans: best_human = max(best_human, h.progress)
+	if race_time < 0: _countdown_gas()
+	elif race_time - dt < 0: _rocket_starts()
 	for k in karts:
 		if fx.is_carried(k): continue
 		var ctl: Dictionary
 		# a player whose controller drops out mid-race is driven by the computer until the finish
-		if k.is_human and not k.finished and not test.has("botplayers") and not input.dropped(k.device_id):
+		if k.is_human and not k.finished and test.has("assistbots"):
+			ctl = AI.assist_control(k, track, {steer = 0.0, gas = 1.0, brake = 0.0, drift = test.has("holddrift"), item = false})
+		elif k.is_human and not k.finished and not test.has("botplayers") and not input.dropped(k.device_id):
 			var raw := input.state(k.device_id)
 			var r := {steer = raw.steer, gas = raw.gas_amt, brake = raw.brake_amt, drift = raw.drift, item = raw.item}
+			k.aim = raw.aim_y if abs(raw.aim_y) > 0.5 else 0.0
 			ctl = AI.assist_control(k, track, r) if k.assist else r
 		else:
-			ctl = AI.cpu_control(k, track, race_time)
+			ctl = AI.cpu_control(k, track, race_time, dt)
 			if not k.is_human:
-				var ahead: float = k.progress - best_human
-				k.speed_scale = k.base_scale * (0.9 if ahead > 50 else (1.07 if ahead < -80 else 1.0))
+				# catch-up help: computer racers ease off when far ahead of the players and push when far behind
+				var ref: float = k.rival.progress if k.rival != null else best_human
+				var ahead: float = k.progress - ref
+				var sk: Dictionary = k.skill if not k.skill.is_empty() else AI.SKILLS.pup
+				k.speed_scale = k.base_scale * clampf(1.0 - ahead * 0.0011, sk.catch[0], sk.catch[1])
 		if can_drive and k.item != null and not k.finished:
 			var wants: bool = (ctl.item and not k.item_prev) if (k.is_human and not test.has("botplayers")) else items.cpu_wants(k, self)
 			if wants: items.use(k, self)
@@ -683,6 +767,7 @@ func step_race(dt: float) -> void:
 	fx.step(dt, race_time, karts)
 	items.step(dt, self)
 	collide_karts()
+	if can_drive: _slipstreams(dt)
 	boxes.update(dt, race_time, karts, func(k): return items.roll(k, self), func(k): if k.is_human: sfx.play("pickup", k))
 	for k in karts:
 		if k.finished: continue
@@ -718,6 +803,64 @@ func step_race(dt: float) -> void:
 		end_timer += dt
 		if end_timer > 3 and state == "race": show_results()
 
+# Rocket start: press the gas while the "1" is showing. Holding it from the very start makes the engine sputter.
+func _countdown_gas() -> void:
+	for k in karts:
+		var down := false
+		if k.is_human and not test.has("botplayers") and not test.has("assistbots"):
+			down = input.state(k.device_id).gas_amt > 0.1
+		elif not k.is_human or test.has("botplayers"):
+			if not k.has_meta("start_plan"):
+				var sk: Dictionary = k.skill if not k.skill.is_empty() else AI.SKILLS.wolf
+				k.set_meta("start_plan", -0.3 - randf() * 0.6 if randf() < sk.start else (-2.5 if randf() < 0.3 else -1.3))
+			down = race_time >= k.get_meta("start_plan")
+		if down and k.gas_since == null: k.gas_since = race_time
+		elif not down: k.gas_since = null
+
+func _rocket_starts() -> void:
+	for k in karts:
+		if k.has_meta("start_plan"): k.remove_meta("start_plan")
+		var helper: bool = k.is_human and k.assist
+		if helper: k.gas_since = -0.5 # the helper always gets a good start
+		if k.gas_since == null: continue
+		var t: float = k.gas_since
+		if t >= -1.0:
+			k.give_boost(1.4)
+			k.events.append("msg:Rocket start!")
+		elif t < -1.8:
+			k.stun_time = 0.7
+			k.events.append("msg:Too early! Sputter…")
+			k.events.append("sputter")
+		k.gas_since = null
+
+# Slipstream: tuck in right behind someone for about a second and you shoot past with a burst of speed.
+func _slipstreams(dt: float) -> void:
+	for a in karts:
+		if a.finished or a.speed < 14 or a.y > 0.4 or fx.is_carried(a):
+			a.draft_time = min(0.0, a.draft_time + dt) if a.draft_time < 0 else max(0.0, a.draft_time - dt * 2)
+			continue
+		var fx_ := sin(a.heading)
+		var fz := cos(a.heading)
+		var found := false
+		for b in karts:
+			if b == a or fx.is_carried(b) or b.speed < 10: continue
+			var dx: float = b.x - a.x
+			var dz: float = b.z - a.z
+			var along := dx * fx_ + dz * fz
+			if along < 2.5 or along > 15: continue
+			var side: float = abs(dx * fz - dz * fx_)
+			if side > 1.9 or abs(b.ground_y + b.y - a.ground_y - a.y) > 2: continue
+			found = true
+			break
+		if found and a.draft_time >= 0:
+			a.draft_time += dt
+			if a.draft_time >= 1.0:
+				a.give_boost(1.0)
+				a.events.append("msg:Slipstream!")
+				a.draft_time = -2.0 # a short wait before the next one
+		elif a.draft_time < 0: a.draft_time = min(0.0, a.draft_time + dt)
+		else: a.draft_time = max(0.0, a.draft_time - dt * 2)
+
 func fix_lap(k: Kart) -> void:
 	var lap: int = max(1, int(floor(k.progress / track.length)) + 1)
 	if lap < k.lap: k.lap = lap
@@ -745,8 +888,11 @@ func collide_karts() -> void:
 			var ov := r - d
 			var a_s := a.shield_time > 0
 			var b_s := b.shield_time > 0
-			var wa := 0.5
-			var wb := 0.5
+			# heavier racers shove lighter ones
+			var ma: float = a.stats.mass * (3.0 if a.bolt_time > 0 else 1.0)
+			var mb: float = b.stats.mass * (3.0 if b.bolt_time > 0 else 1.0)
+			var wa := mb / (ma + mb)
+			var wb := ma / (ma + mb)
 			if a_s and not b_s: wa = 0; wb = 1
 			if b_s and not a_s: wa = 1; wb = 0
 			a.x += nx * ov * wa; a.z += nz * ov * wa
@@ -783,6 +929,7 @@ func handle_events() -> void:
 					"shield": sfx.play("shield", k)
 					"roar": sfx.play("roar", k)
 					"use:oil": sfx.play("oil", k)
+					"sputter": sfx.play("bonk", k, 0.5); input.rumble(k.device_id, 0.4, 0.2, 300)
 					_:
 						if e.begins_with("msg:"): flash(k, e.substr(4), 1.3)
 						elif e.begins_with("spark"):
@@ -792,6 +939,10 @@ func handle_events() -> void:
 
 func update_hud(dt: float) -> void:
 	for h in huds: h.refresh(dt, self)
+	if state == "race" and race_time > -2.6 and not has_meta("rival_told"):
+		set_meta("rival_told", true)
+		for c in karts:
+			if c.rival != null: flash(c.rival, "Your rival: %s!" % c.character.name, 2.2)
 	if race_time < 0:
 		var n := int(ceil(-race_time))
 		if n < last_count and n <= 3: sfx.countdown(n)
@@ -1010,8 +1161,10 @@ func _run_autotest() -> void:
 		input.fake["t%d" % i] = InputDevices.empty_state()
 	input.poll()
 	for i in np:
-		slots[i] = {device_id = "t%d" % i, char = (i * 3) % Roster.CHARACTERS.size(), veh = i % 3, assist = test.has("assist"), ready = false}
+		slots[i] = {device_id = "t%d" % i, char = (i * 3) % Roster.CHARACTERS.size(), veh = i % 3, eng = (i + int(test.get("eng", "0"))) % Roster.ENGINES.size(),
+			whl = (i * 3 + int(test.get("whl", "0"))) % Roster.WHEELS.size(), row = i % 4, assist = test.has("assist"), ready = false}
 	cpu_count = int(test.get("cpus", "4"))
+	if test.has("level"): cpu_level = maxi(0, AI.SKILL_ORDER.find(test.level))
 	if mode == "lobby":
 		for i in np: refresh_lobby_kart(i)
 		await _wait(1.0)
@@ -1024,15 +1177,23 @@ func _run_autotest() -> void:
 		var t_start := Time.get_ticks_msec()
 		var rescues := 0
 		var events := {}
-		while state == "race" and race_time < float(test.get("seconds", "400")):
+		var per := {}
+		while (state == "race" or (test.has("full") and finish_order.size() < karts.size())) and race_time < float(test.get("seconds", "400")):
 			step_race(STEP)
 			for k in karts:
-				for e in k.events: events[e] = events.get(e, 0) + 1
+				for e in k.events:
+					events[e] = events.get(e, 0) + 1
+					if e.begins_with("spark") or e == "boost":
+						if not per.has(k): per[k] = {}
+						per[k][e] = per[k].get(e, 0) + 1
 				k.events.clear()
+		var lead: float = _sorted_results()[0].progress
+		for k in _sorted_results():
+			print("    %-10s behind=%.0fm candy=%d %s" % [k.character.name, lead - k.progress if not k.finished else 0.0, k.candy, str(per.get(k, {}))])
 		print("SIM wall_ms=%d race_time=%.1f state=%s" % [Time.get_ticks_msec() - t_start, race_time, state])
 		print("SIM events ", events)
 		for k in _sorted_results():
-			print("  %s %-10s %-10s place=%d lap=%d finished=%s time=%.1f" % ["P" if k.is_human else "C", k.character.name, k.vehicle.id, k.place, k.lap, k.finished, k.finish_time])
+			print("  %s %-10s %-10s %-5s place=%d lap=%d finished=%s time=%.1f" % ["P" if k.is_human else "C", k.character.name, k.vehicle.id, k.skill.get("id", "-"), k.place, k.lap, k.finished, k.finish_time])
 		get_tree().quit()
 		return
 	var secs := float(test.get("seconds", "20"))
