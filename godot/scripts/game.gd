@@ -347,6 +347,11 @@ func refresh_lobby_kart(i: int) -> void:
 	lobby_karts[i] = k
 
 func update_lobby(dt: float) -> void:
+	for i in slots.size():
+		if slots[i] != null and input.dropped(slots[i].device_id):
+			slots[i] = null
+			sfx.play("back")
+			refresh_lobby_kart(i)
 	var joined := 0
 	for s in slots: if s != null: joined += 1
 	for id in input.ids():
@@ -659,7 +664,8 @@ func step_race(dt: float) -> void:
 	for k in karts:
 		if fx.is_carried(k): continue
 		var ctl: Dictionary
-		if k.is_human and not k.finished and not test.has("botplayers"):
+		# a player whose controller drops out mid-race is driven by the computer until the finish
+		if k.is_human and not k.finished and not test.has("botplayers") and not input.dropped(k.device_id):
 			var raw := input.state(k.device_id)
 			var r := {steer = raw.steer, gas = raw.gas_amt, brake = raw.brake_amt, drift = raw.drift, item = raw.item}
 			ctl = AI.assist_control(k, track, r) if k.assist else r
@@ -884,6 +890,12 @@ func update_pause() -> void:
 			_card(pause_ui, [t, _button_line(["A", " keep racing"], int(em * 1.1)), _button_line(["B", " quit to the lobby"], int(em * 1.1)),
 				_button_line(["Y", " graphics: " + ("Best" if quality >= 2 else "Faster")], int(em * 0.9), Color(1, 1, 1, 0.8))])
 			pause_ui.visible = true
+		return
+	if input.any_pressed("start") != null or input.any_pressed("confirm") != null:
+		paused = false
+		sfx.set_paused(false)
+		sfx.play("unpause")
+		pause_ui.visible = false
 		return
 	for k in humans:
 		if input.pressed(k.device_id, "confirm") or input.pressed(k.device_id, "start"):

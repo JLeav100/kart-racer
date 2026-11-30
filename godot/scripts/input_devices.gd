@@ -82,6 +82,11 @@ func poll() -> void:
 			d.prev = d.cur
 			d.cur = empty_state()
 
+# true when a controller that was connected has dropped out (battery, Bluetooth sleep)
+func dropped(id: String) -> bool:
+	var d = devices.get(id)
+	return d != null and not d.connected
+
 func ids() -> Array:
 	var out := []
 	for d in devices.values():

@@ -59,7 +59,6 @@ func setup(k: Kart, track: Track, game) -> void:
 	kart = k
 	pc = Roster.PLAYER_COLORS[k.player_index]
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
 	ptag = label("P%d" % (k.player_index + 1), 24, Color.WHITE, true, 0)
 	var tag_sb := rounded(pc, 8)
 	tag_sb.content_margin_left = 10

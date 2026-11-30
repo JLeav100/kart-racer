@@ -55,7 +55,7 @@ func set_screens(humans: Array) -> void:
 		(AudioServer.get_bus_effect(bus, 0) as AudioEffectPanner).pan = pan
 
 func play(name: String, k = null, vol := 1.0) -> void:
-	if paused and name != "unpause" and name != "select" and name != "back": return
+	if paused and not name in ["pause", "unpause", "select", "back"]: return
 	var list = SOUNDS.get(name)
 	if list == null: return
 	var e: Array = list[randi() % list.size()]
@@ -87,6 +87,11 @@ func play_music(name: String) -> void:
 	music_player.pitch_scale = 1.0
 	music_player.volume_db = linear_to_db(0.55 * volume.music)
 	music_player.play()
+	if name == "podium" and not music_player.finished.is_connected(_after_podium):
+		music_player.finished.connect(_after_podium)
+
+func _after_podium() -> void:
+	if music_name == "podium": play_music("menu")
 
 func stop_music() -> void:
 	music_player.stop()

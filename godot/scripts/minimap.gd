@@ -63,7 +63,7 @@ func _draw() -> void:
 	var b := _to_map(p1.x, p1.z)
 	draw_line(a, b, Color.BLACK, 4)
 	draw_dashed_line(a, b, Color.WHITE, 4, 2)
-	if game == null or me == null: return
+	if game == null: return
 	for sl in game.items.slicks:
 		var c := _to_map(sl.x, sl.z)
 		draw_circle(c, 3.5, Color("#120a1e"))
@@ -71,13 +71,19 @@ func _draw() -> void:
 	for k in game.karts:
 		if not k.is_human: _dot(k, 3.5, k.character.color, 1.5)
 	for k in game.karts:
-		if k.is_human and k != me: _dot(k, 5.0, Roster.PLAYER_COLORS[k.player_index], 2.0)
+		if k.is_human and k != me: _dot(k, 7.0 if me == null else 5.0, Roster.PLAYER_COLORS[k.player_index], 2.0)
 	var r = game.items.rex
 	if r != null and r.x != null:
 		var c := _to_map(r.x, r.z)
 		draw_circle(c, 7, Color("#4caf50"))
 		draw_arc(c, 7, 0, TAU, 16, Color.BLACK, 2, true)
 		draw_string(get_theme_default_font(), c + Vector2(-4, 4), "T", HORIZONTAL_ALIGNMENT_CENTER, -1, 11, Color.WHITE)
+	if me == null:
+		# the big race map (3 players): a title instead of a "you" arrow
+		Hud.fonts()
+		var f: Font = Hud.font_title
+		draw_string(f, Vector2(0, -10), "Race map", HORIZONTAL_ALIGNMENT_CENTER, size.x, int(clamp(size.y * 0.07, 18, 40)), Color("#ffb347"))
+		return
 	var c := _to_map(me.x, me.z)
 	var R := 9.0
 	draw_circle(c, R, Roster.PLAYER_COLORS[me.player_index])
