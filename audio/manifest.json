@@ -1,0 +1,150 @@
+{
+ "sfx": {
+  "count3": [
+   "sfx/count.mp3"
+  ],
+  "go": [
+   {
+    "src": "sfx/count.mp3",
+    "rate": 1.5
+   }
+  ],
+  "boost": [
+   "sfx/boost.mp3",
+   "sfx/boost-2.mp3"
+  ],
+  "bonk": [
+   "sfx/bonk-1.mp3",
+   "sfx/bonk-2.mp3"
+  ],
+  "bump": [
+   "sfx/bump-1.mp3",
+   "sfx/bump-2.mp3"
+  ],
+  "land": [
+   {
+    "src": "sfx/land.mp3",
+    "vol": 0.8
+   }
+  ],
+  "blocked": [
+   "sfx/blocked-1.mp3",
+   "sfx/blocked-2.mp3"
+  ],
+  "shield": [
+   "sfx/shield-1.mp3",
+   "sfx/shield-2.mp3"
+  ],
+  "oil": [
+   "sfx/oil-1.mp3",
+   "sfx/oil-2.mp3"
+  ],
+  "slip": [
+   {
+    "src": "sfx/slip.mp3",
+    "withSynth": true
+   }
+  ],
+  "lasso": [
+   {
+    "src": "sfx/lasso-1.mp3",
+    "withSynth": true
+   },
+   {
+    "src": "sfx/lasso-2.mp3",
+    "withSynth": true
+   }
+  ],
+  "yanked": [
+   {
+    "src": "sfx/yanked.mp3",
+    "withSynth": true
+   }
+  ],
+  "swap": [
+   "sfx/swap-1.mp3",
+   "sfx/swap-2.mp3"
+  ],
+  "roar": [
+   "sfx/roar-1.mp3",
+   "sfx/roar-2.mp3"
+  ],
+  "stomp": [
+   {
+    "src": "sfx/stomp.mp3",
+    "withSynth": true
+   }
+  ],
+  "pickup": [
+   "sfx/pickup-1.mp3",
+   "sfx/pickup-2.mp3"
+  ],
+  "spring": [
+   "sfx/spring-1.mp3",
+   "sfx/spring-2.mp3"
+  ],
+  "lap": [
+   "sfx/lap.mp3"
+  ],
+  "finallap": [
+   "sfx/final-lap.mp3"
+  ],
+  "finish": [
+   {
+    "src": "sfx/fanfare.mp3",
+    "rate": 0.94
+   }
+  ],
+  "win": [
+   "sfx/fanfare.mp3"
+  ],
+  "select": [
+   {
+    "src": "sfx/select.mp3",
+    "vol": 0.6
+   }
+  ],
+  "tick": [
+   {
+    "src": "sfx/select.mp3",
+    "rate": 1.25,
+    "vol": 0.5
+   }
+  ],
+  "join": [
+   "sfx/join.mp3"
+  ],
+  "back": [
+   "sfx/back.mp3"
+  ],
+  "ready": [
+   "sfx/ready.mp3"
+  ],
+  "pause": [
+   {
+    "src": "sfx/pause.mp3",
+    "vol": 0.7
+   }
+  ],
+  "unpause": [
+   {
+    "src": "sfx/pause.mp3",
+    "rate": 1.15,
+    "vol": 0.7
+   }
+  ],
+  "count2": [
+   "sfx/count.mp3"
+  ],
+  "count1": [
+   "sfx/count.mp3"
+  ]
+ },
+ "music": {
+  "creakwood": "music/creakwood.mp3",
+  "menu": "music/menu.mp3",
+  "podium": "music/podium.mp3"
+ },
+ "engine": "sfx/engine-loop.wav",
+ "voices": {}
+}

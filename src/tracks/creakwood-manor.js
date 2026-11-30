@@ -17,6 +17,7 @@ const LAPS = 3;
 export default {
   id: 'creakwood-manor',
   name: 'Creakwood Manor',
+  music: 'creakwood',
   seed: 31,
   laps: LAPS,
   width: 16,

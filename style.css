@@ -71,3 +71,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #120a1e; col
 .minimap { position: absolute; left: .6em; bottom: .6em; display: block; }
 .itemname { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: .2em; white-space: nowrap; font-size: .7em; font-weight: 800; }
 .itembox.far .itemicon { opacity: .35; filter: grayscale(1); }
+
+/* ---------- sound settings ---------- */
+#sound { background: rgba(10, 5, 20, .6); font-size: clamp(16px, 2vw, 34px); z-index: 8; }
+#sound .card { min-width: 16em; }
+.srow { display: flex; align-items: center; gap: .5em; padding: 0 .6em; border-radius: .5em; border: .1em solid transparent; }
+.srow.sel { border-color: #ffe27a; background: rgba(255, 226, 122, .12); }
+.srow .slabel { flex: 1; text-align: left; font-weight: 800; }
+.srow .arrow { opacity: .5; font-size: .7em; }
+.srow.sel .arrow { opacity: 1; color: #ffe27a; }
+.sbar { letter-spacing: -.1em; font-size: .9em; }
+.sbar .on { color: #5dff8a; } .sbar .off { color: rgba(255,255,255,.18); }
+.mute { font-family: 'Lilita One', sans-serif; opacity: .7; } .mute.on { color: #ff6b6b; opacity: 1; }
+#soundhint { position: fixed; top: .8em; right: .8em; z-index: 9; background: rgba(20, 12, 34, .9); border: .12em solid #ffe27a; color: #ffe27a; padding: .35em .8em; border-radius: .7em; font-weight: 800; font-size: clamp(13px, 1.3vw, 24px); pointer-events: none; }
+.reclink { color: #ffe27a; pointer-events: auto; }
