@@ -111,7 +111,12 @@ export class Sfx {
 
   // ---------- recorded files (optional) ----------
   async loadFiles() {
-    const decode = async (url) => {
+    const cache = new Map(); // one decode per file, even if several sounds share it
+    const decode = (url) => {
+      if (!cache.has(url)) cache.set(url, decodeOnce(url));
+      return cache.get(url);
+    };
+    const decodeOnce = async (url) => {
       const r = await fetch(url);
       if (!r.ok) throw new Error(url);
       return this.ctx.decodeAudioData(await r.arrayBuffer());
@@ -139,6 +144,9 @@ export class Sfx {
       }
     }
     await Promise.all(jobs);
+    // the menu song may have started before its recording finished loading: swap it in
+    const m = this.music;
+    if (m.name && !m.src && this.buffers.has('music:' + m.name)) m.play(m.name, { onEnd: m.onEnd, force: true });
     await this.loadRecorded();
   }
 
@@ -259,7 +267,7 @@ export class Sfx {
     this.stopEngines();
     this.engineHumans = humans;
     if (!this.ctx) return;
-    this.engineBus.gain.setTargetAtTime(1, this.ctx.currentTime, 0.05);
+    this.engineBus.gain.setTargetAtTime(this.paused ? 0 : 1, this.ctx.currentTime, 0.05);
     this.engines = humans.map((k) => ({
       k,
       own: new EngineVoice(this.ctx, this.engineBus, k.vehicle.id, this.noise, true, this.engineSample),

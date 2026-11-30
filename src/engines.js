@@ -7,8 +7,8 @@
 // A "simple" voice is used for the other racers near you.
 
 const VOICES = {
-  kart: { sample: 1.3, synthMix: 0.35, lo: 46, hi: 150, gears: 1, wave: 'sawtooth', sub: 'square', subRatio: 0.5, cutLo: 320, cutHi: 1800, putt: 0.6, puttRatio: 0.5, vib: 0, vol: 0.2, skid: 1500 },
-  bike: { sample: 1.1, synthMix: 0.35, lo: 68, hi: 210, gears: 4, wave: 'sawtooth', sub: 'sawtooth', subRatio: 2.004, cutLo: 520, cutHi: 3000, putt: 0.35, puttRatio: 0.25, vib: 0, vol: 0.15, skid: 1700 },
+  kart: { recBase: 118, sample: 1.3, synthMix: 0.35, lo: 46, hi: 150, gears: 1, wave: 'sawtooth', sub: 'square', subRatio: 0.5, cutLo: 320, cutHi: 1800, putt: 0.6, puttRatio: 0.5, vib: 0, vol: 0.2, skid: 1500 },
+  bike: { recBase: 175, sample: 1.1, synthMix: 0.35, lo: 68, hi: 210, gears: 4, wave: 'sawtooth', sub: 'sawtooth', subRatio: 2.004, cutLo: 520, cutHi: 3000, putt: 0.35, puttRatio: 0.25, vib: 0, vol: 0.15, skid: 1700 },
   saucer: { lo: 170, hi: 400, gears: 1, wave: 'sine', sub: 'triangle', subRatio: 1.498, cutLo: 900, cutHi: 2600, putt: 0, puttRatio: 0, vib: 9, vol: 0.13, skid: 3200 },
 };
 
@@ -91,7 +91,7 @@ export class EngineVoice {
     if (s.boosting) rpm += 0.15;
     const f = (v.lo + (v.hi - v.lo) * rpm) * mul;
     this.osc.frequency.setTargetAtTime(f, t, 0.06);
-    if (this.rec) this.rec.playbackRate.setTargetAtTime(Math.max(0.3, f / 118), t, 0.06);
+    if (this.rec) this.rec.playbackRate.setTargetAtTime(Math.max(0.4, Math.min(2, f / v.recBase)), t, 0.06);
     this.sub.frequency.setTargetAtTime(f * v.subRatio, t, 0.06);
     if (this.lfo) this.lfo.frequency.setTargetAtTime(f * v.puttRatio, t, 0.06);
     const load = Math.max(s.gas, frac * 0.7);

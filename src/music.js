@@ -269,8 +269,8 @@ export class MusicPlayer {
     this.name = null; this.tempoMul = 1; this.timer = null; this.gain = null; this.src = null;
   }
 
-  play(name, { onEnd, fadeIn = 0.4 } = {}) {
-    if (this.name === name && !onEnd) return;
+  play(name, { onEnd, fadeIn = 0.4, force = false } = {}) {
+    if (this.name === name && !onEnd && !force) return;
     this.stop(0.6);
     this.name = name;
     this.tempoMul = 1;
