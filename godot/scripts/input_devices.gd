@@ -21,7 +21,7 @@ var devices := {} # id -> {id, label, type, index, connected, cur, prev}
 var fake := {}    # id -> state, for automated tests
 
 static func empty_state() -> Dictionary:
-	var s := {steer = 0.0, gas_amt = 0.0, brake_amt = 0.0}
+	var s := {steer = 0.0, gas_amt = 0.0, brake_amt = 0.0, aim_y = 0.0}
 	for b in BUTTONS: s[b] = false
 	return s
 
@@ -46,6 +46,8 @@ func poll() -> void:
 		s.steer = (1.0 if s.right else 0.0) - (1.0 if s.left else 0.0)
 		s.gas_amt = 1.0 if s.gas else 0.0
 		s.brake_amt = 1.0 if s.brake else 0.0
+		# keyboards aim with the brake key: hold it while using an item to drop it behind
+		s.aim_y = -1.0 if s.brake else 0.0
 		_store(l.id, l.label, "keyboard", -1, s)
 
 	var seen := {}
@@ -61,6 +63,7 @@ func poll() -> void:
 		s.right = btn.call(JOY_BUTTON_DPAD_RIGHT) or ax > 0.6
 		s.up = btn.call(JOY_BUTTON_DPAD_UP) or ay < -0.6
 		s.down = btn.call(JOY_BUTTON_DPAD_DOWN) or ay > 0.6
+		s.aim_y = -ay if (abs(ay) > 0.7 and abs(ay) > abs(ax) * 1.2) else 0.0
 		s.steer = clampf(ax + (1.0 if btn.call(JOY_BUTTON_DPAD_RIGHT) else 0.0) - (1.0 if btn.call(JOY_BUTTON_DPAD_LEFT) else 0.0), -1, 1)
 		s.gas_amt = max(1.0 if btn.call(JOY_BUTTON_A) else 0.0, Input.get_joy_axis(j, JOY_AXIS_TRIGGER_RIGHT))
 		s.brake_amt = max(1.0 if btn.call(JOY_BUTTON_B) else 0.0, Input.get_joy_axis(j, JOY_AXIS_TRIGGER_LEFT))

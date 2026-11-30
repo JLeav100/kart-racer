@@ -9,6 +9,7 @@ var pc: Color
 var ptag: Label
 var lap_l: Label
 var helper: Label
+var candy_l: Label
 var item_box: Panel
 var item_icon: TextureRect
 var item_name: Label
@@ -74,6 +75,8 @@ func setup(k: Kart, track: Track, game) -> void:
 		hsb.content_margin_right = 8
 		helper.add_theme_stylebox_override("normal", hsb)
 		add_child(helper)
+	candy_l = label("", 16, Color("#ffb3e0"), false)
+	add_child(candy_l)
 	item_box = Panel.new()
 	item_box.add_theme_stylebox_override("panel", rounded(Color(0.08, 0.05, 0.13, 0.6), 14, Color(1, 1, 1, 0.75), 3))
 	item_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -120,6 +123,9 @@ func _layout() -> void:
 	if helper:
 		helper.position = Vector2(em * 0.6, em * 0.5 + em * 3.3)
 		helper.size = Vector2.ZERO
+	candy_l.add_theme_font_size_override("font_size", int(em * 0.8))
+	candy_l.position = Vector2(em * 0.6, em * 0.5 + em * (4.5 if helper else 3.3))
+	candy_l.size = Vector2.ZERO
 	var ib := em * 2.8
 	item_box.size = Vector2(ib, ib)
 	item_box.position = Vector2(size.x / 2 - ib / 2, em * 0.5)
@@ -161,11 +167,13 @@ func refresh(dt: float, game) -> void:
 	var laps: int = game.track.def.laps
 	lap_l.text = "Lap %d/%d" % [min(max(k.lap, 1), laps), laps]
 	place_l.text = str(k.place)
+	candy_l.text = "Candy %d/%d" % [k.candy, Kart.CANDY_MAX] if k.candy > 0 else ""
 	place_suf.text = ordinal_suffix(k.place)
 	if k.item != null:
 		var info: Dictionary = Items.ITEMS[k.item]
 		item_icon.texture = Roster.portrait(info.icon)
-		item_name.text = info.name
+		item_name.text = info.name + (" ×%d" % k.item_count if k.item_count > 1 else "")
+		if k.item_held: item_name.text = "Guarding%s! Let go to drop" % (" (×%d)" % k.item_count if k.item_count > 1 else "")
 		var far: bool = k.item == "lasso" and game.items.lasso_target(k, game) == null
 		item_icon.modulate = Color(1, 1, 1, 0.35) if far else Color.WHITE
 	else:
@@ -189,6 +197,8 @@ func refresh(dt: float, game) -> void:
 		txt = "Turn around!"; col = Color("#ff6b6b")
 	elif msg_time > 0:
 		txt = msg
+	elif k.ghostly_time > 0:
+		txt = "Ghost mode %d" % int(ceil(k.ghostly_time)); col = Color("#cfe8ff"); big = 1.6
 	elif rex_coming:
 		txt = "T-rex is coming!"; col = Color("#ff6b6b")
 	center.text = txt

@@ -30,6 +30,13 @@ func setup(t: Track, g) -> void:
 			pts.append(Vector2(t.px[k], t.pz[k]))
 			y += t.py[k]
 		pieces.append({pts = pts, y = y / (CH + 2)})
+	# the shortcut, if the track has one
+	if t.has_meta("shortcut"):
+		var br: Track = t.get_meta("shortcut").track
+		var pts := PackedVector2Array()
+		for i in range(0, br.count, 3): pts.append(Vector2(br.px[i], br.pz[i]))
+		pts.append(Vector2(br.px[br.count - 1], br.pz[br.count - 1]))
+		pieces.append({pts = pts, y = -1.0, thin = true})
 	pieces.sort_custom(func(a, b): return a.y < b.y)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -55,8 +62,8 @@ func _draw() -> void:
 		if levels.is_empty() or pc.y - levels[-1].y0 >= 4: levels.append({y0 = pc.y, list = [pc]})
 		else: levels[-1].list.append(pc)
 	for lv in levels:
-		for pc in lv.list: draw_polyline(_map_pts(pc.pts), Color(0, 0, 0, 0.85), road + 3, true)
-		for pc in lv.list: draw_polyline(_map_pts(pc.pts), Color("#d9cfe8"), road, true)
+		for pc in lv.list: draw_polyline(_map_pts(pc.pts), Color(0, 0, 0, 0.85), (road * 0.55 if pc.get("thin", false) else road) + 3, true)
+		for pc in lv.list: draw_polyline(_map_pts(pc.pts), Color("#b9a6d8") if pc.get("thin", false) else Color("#d9cfe8"), road * 0.55 if pc.get("thin", false) else road, true)
 	var p0 := track.point_at(0, -track.half_width_at(0))
 	var p1 := track.point_at(0, track.half_width_at(0))
 	var a := _to_map(p0.x, p0.z)
@@ -68,6 +75,8 @@ func _draw() -> void:
 		var c := _to_map(sl.x, sl.z)
 		draw_circle(c, 3.5, Color("#120a1e"))
 		draw_arc(c, 3.5, 0, TAU, 12, Color("#b48cff"), 1.5, true)
+	for mk in game.items.map_marks():
+		draw_circle(_to_map(mk.x, mk.z), mk.r, mk.color)
 	for k in game.karts:
 		if not k.is_human: _dot(k, 3.5, k.character.color, 1.5)
 	for k in game.karts:

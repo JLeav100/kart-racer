@@ -15,6 +15,8 @@ var pieces: Array = []
 var zones: Array = []
 var base := {}
 var midnight := false
+var hazard_clock := 0.0 # hazard time; runs faster on the final lap ("the manor wakes up")
+var hazard_speed := 1.0
 
 func _init(t: Track, r: Node3D, set_pieces: Array) -> void:
 	track = t
@@ -64,6 +66,8 @@ func _init(t: Track, r: Node3D, set_pieces: Array) -> void:
 
 func reset() -> void:
 	carries.clear()
+	hazard_clock = 0.0
+	hazard_speed = 1.0
 	for b in bats: b.visible = false
 
 func is_carried(k: Kart) -> bool:
@@ -152,7 +156,8 @@ func _collide_hazards(k: Kart, dt: float) -> void:
 
 # physics, once per fixed step (after the karts moved)
 func step(dt: float, race_time: float, karts: Array) -> void:
-	var t: float = max(0.0, race_time)
+	if race_time > 0: hazard_clock += dt * hazard_speed
+	var t: float = hazard_clock
 	update_hazards(t)
 	for k in karts:
 		if carries.has(k):
@@ -194,7 +199,9 @@ func step(dt: float, race_time: float, karts: Array) -> void:
 		if k.y < -4:
 			var gz = track.zone_at(def.get("gaps"), k.track_dist)
 			rescue_at = gz.respawnAt if gz != null else lg
-		elif abs(k.track_lateral) > track.wall_offset_at(k.track_index) + 3:
+		elif k.branch == null and abs(k.track_lateral) > track.wall_limit(k.track_index, k.track_lateral) + 3:
+			rescue_at = lg
+		elif k.branch != null and abs(k.b_lat) > k.branch.wall_offset_at(k.b_index) + 3:
 			rescue_at = lg
 		var auto_driven: bool = not k.is_human or k.assist or k.finished
 		if race_time > 3 and auto_driven and abs(k.speed) < 1.5: k.stuck_time += dt
@@ -226,6 +233,7 @@ func start_carry(k: Kart, dist: float) -> void:
 	var to := track.point_at(dist, 0)
 	carries[k] = {t = 0.0, bat = bat, dist = dist, from = {x = k.x, y = k.ground_y + k.y, z = k.z, heading = k.heading}, to = to}
 	k.drifting = false; k.speed = 0; k.lat = 0; k.vy = 0
+	k.branch = null
 	k.events.append("rescue")
 
 func _update_carry(k: Kart, dt: float) -> void:

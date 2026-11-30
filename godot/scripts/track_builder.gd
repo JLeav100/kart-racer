@@ -271,7 +271,7 @@ func _build_road() -> void:
 	var add_zone := func(z):
 		breaks[clampi(track.idx(z.from), 0, n)] = true
 		breaks[clampi(track.idx(z.to), 0, n)] = true
-	for key in ["interiors", "gaps", "surfaces"]:
+	for key in ["interiors", "gaps", "surfaces", "wallGaps"]:
 		for z in def.get(key, []): add_zone.call(z)
 	if def.has("rocking"): add_zone.call(def.rocking)
 	var deck_at := func(i: int) -> bool: return track.over[i] == 1 or track.py[i] >= 6
@@ -339,6 +339,11 @@ func _chunk(accs: Dictionary, i0: int, i1: int, mid: int, d_mid: float, deck: bo
 	var top := func(i, lat): return y_at(i, lat) + wall_top
 	var wkey: String = ("iwall|" + interior.style) if interior != null else ("wall|" + sk)
 	for side in [-1.0, 1.0]:
+		# no wall where a shortcut branches off (wallGaps: {from, to, side})
+		var gapped := false
+		for wg in def.get("wallGaps", []):
+			if wg.side == side and track.in_range(d_mid, wg.from, wg.to): gapped = true
+		if gapped: continue
 		var off := func(i): return side * track.wo[i]
 		strip(accs, wkey, wall_m, i0, i1, off, off, bottom, top, 4.0, true, "side")
 		if interior == null:

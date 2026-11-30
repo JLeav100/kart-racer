@@ -1,5 +1,8 @@
-# The kids' six items, item crystals and boost pads (port of src/items.js; full design in docs/items.md):
-#   Rocket Boost, Bubble Shield, Oil Slick, Lasso, Swap, T-Rex Stomp.
+# The kids' items, item crystals and boost pads (port of src/items.js; full design in docs/items.md):
+#   Rocket Boost, Bubble Shield, Oil Slick, Lasso, Swap, T-Rex Stomp,
+#   plus Boomerang Bat, Tumbleweed, Dino Eggs, Ghost Mode, Zombie Hands and Chicken Bomb.
+# Aim with the stick: up throws forward, down drops behind. Hold the item button with an item that
+# drops behind you (oil, tumbleweed, eggs) and it trails behind you, blocking one hit; let go to drop it.
 # Item crystals are fair: the further back you are, the better the items.
 class_name Items
 extends RefCounted
@@ -11,16 +14,24 @@ const ITEMS = {
 	lasso = {name = "Lasso", icon = "lasso"},
 	swap = {name = "Swap", icon = "swap"},
 	trex = {name = "T-Rex Stomp", icon = "trex"},
+	bat = {name = "Boomerang Bat", icon = "batsy"},
+	weed = {name = "Tumbleweed", icon = "tumbleweed"},
+	eggs = {name = "Dino Eggs", icon = "dino-eggs"},
+	ghost = {name = "Ghost Mode", icon = "ghost"},
+	hands = {name = "Zombie Hands", icon = "zombie-hands"},
+	chicken = {name = "Chicken Bomb", icon = "chicken"},
 }
+# items that drop behind you: hold the button to trail them as a guard
+const DROPPABLE = {oil = true, weed = true, eggs = true}
 const LASSO_RANGE := 70.0
 const REX_SPEED := 70.0
 const OIL_LIFE := 45.0
 const MAX_OILS := 10
 const ODDS = {
-	first = {rocket = 2, shield = 3, oil = 5},
-	front = {rocket = 3, shield = 3, oil = 4, lasso = 1},
-	mid = {rocket = 3, shield = 2, oil = 2, lasso = 3, swap = 1, trex = 1},
-	back = {rocket = 3, shield = 2, oil = 1, lasso = 3, swap = 3, trex = 3},
+	first = {rocket = 2, shield = 3, oil = 4, eggs = 3, weed = 2, bat = 1},
+	front = {rocket = 3, shield = 2, oil = 3, lasso = 1, eggs = 2, weed = 2, bat = 3, ghost = 1},
+	mid = {rocket = 3, shield = 2, oil = 1, lasso = 2, swap = 1, trex = 1, bat = 3, chicken = 2, hands = 2, ghost = 2, eggs = 1},
+	back = {rocket = 3, shield = 2, lasso = 3, swap = 3, trex = 2, chicken = 3, hands = 2, ghost = 2},
 }
 
 var track: Track
@@ -48,6 +59,7 @@ static func spin_out(k: Kart) -> void:
 	k.speed *= 0.45
 	k.drifting = false
 	k.events.append("slip")
+	drop_candy(k)
 
 static func stomp(k: Kart) -> void:
 	k.stun_time = max(k.stun_time, 1.8)
@@ -55,6 +67,7 @@ static func stomp(k: Kart) -> void:
 	k.speed *= 0.25
 	k.drifting = false
 	k.events.append("stomp")
+	drop_candy(k)
 
 func _init(t: Track, r: Node3D, b: TrackBuilder) -> void:
 	track = t
@@ -84,6 +97,7 @@ func reset() -> void:
 	for l in lassos: l.model.visible = false
 	for p in poofs: p.mesh.visible = false
 	active_lassos = []
+	reset_new()
 
 func roll(k: Kart, race) -> String:
 	var n: int = race.karts.size()
@@ -92,7 +106,7 @@ func roll(k: Kart, race) -> String:
 	var table: Dictionary = ODDS.first if k.place == 1 else (ODDS.front if f < 0.3 else (ODDS.mid if f < 0.65 else ODDS.back))
 	var list := []
 	for id in table:
-		if not others and (id == "lasso" or id == "swap" or id == "trex"): continue
+		if not others and (id in ["lasso", "swap", "trex", "chicken", "hands", "bat"]): continue
 		if id == "trex":
 			var busy := rex != null
 			for o in race.karts:
@@ -113,7 +127,7 @@ func ahead(k: Kart, race):
 	return o[k.place - 2] if k.place - 2 < o.size() else null
 
 func can_target(t, race) -> bool:
-	return t != null and not t.finished and not race.fx.is_carried(t) and t.y > -0.5
+	return t != null and not t.finished and not race.fx.is_carried(t) and t.y > -0.5 and t.ghost_time <= 0
 
 # Move a spot backwards (in distance raced) until it is safely on the road (not over a gap or ramp lip).
 func safe_spot(prog: float) -> float:
@@ -167,12 +181,22 @@ func use(k: Kart, race) -> bool:
 			if rex != null: return false
 			rex = {owner = k, prog = k.progress - 2, lat = k.track_lateral, phase = "run", t = 0.0, target = null, total = 0.0, x = null}
 			k.events.append("roar")
-	k.item = null
+		"bat": throw_bat(k)
+		"weed": drop_weed(k)
+		"eggs": drop_egg(k)
+		"ghost":
+			k.ghost_time = max(k.ghost_time, 4.0)
+			k.ghostly_time = 4.0
+			k.events.append("msg:Boo! Ghost mode!")
+		"hands": zombie_hands(k, race)
+		"chicken": chicken_bomb(k, race)
+	k.item_held = false
 	k.events.append("use:" + id)
+	use_up(k)
 	return true
 
 func drop_oil(k: Kart) -> void:
-	var prog := safe_spot(k.progress - 3.5)
+	var prog := safe_spot(k.progress + 18.0) if k.aim > 0.5 else safe_spot(k.progress - 3.5)
 	var dist := track.wrap_dist(prog)
 	var h := track.half_width_at(track.idx(dist))
 	var lat := clampf(k.track_lateral, -h + 1.5, h - 1.5)
@@ -240,7 +264,7 @@ func yank(k: Kart, t: Kart, race) -> void:
 	k.events.append("msg:Yee-haw!")
 
 const SWAP_KEYS = ["x", "z", "y", "vy", "ground_y", "heading", "speed", "lat", "vx", "vz", "track_index", "track_dist",
-	"track_lateral", "progress", "last_good", "ramp_prev", "air_time", "pitch", "roll"]
+	"track_lateral", "progress", "last_good", "ramp_prev", "air_time", "pitch", "roll", "branch", "b_index", "b_dist", "b_lat", "branch_info"]
 
 func swap(a: Kart, b: Kart, race) -> void:
 	if b.shield_time > 0:
@@ -261,7 +285,7 @@ func swap(a: Kart, b: Kart, race) -> void:
 	poof(a); poof(b)
 	a.events.append("swap"); b.events.append("swapped")
 
-func poof(k: Kart, color := Color.WHITE) -> void:
+func poof(k, color := Color.WHITE) -> void:
 	var p = null
 	for x in poofs:
 		if not x.mesh.visible:
@@ -312,11 +336,17 @@ func step(dt: float, race) -> void:
 		if not l.done and l.t >= 0.45:
 			l.done = true
 			if not can_target(l.to, race): l.blocked = true
-			elif l.to.shield_time > 0:
+			elif l.to.shield_time > 0 or l.to.bolt_time > 0:
 				l.blocked = true
 				l.to.shield_time = 0
 				l.to.events.append("blocked")
 				l.from.events.append("msg:Blocked by a shield!")
+			elif l.to.item_held and DROPPABLE.has(l.to.item):
+				l.blocked = true
+				use_up(l.to)
+				l.to.item_held = false
+				l.to.events.append("blocked")
+				l.from.events.append("msg:Blocked!")
 			else: yank(l.from, l.to, race)
 		if l.t > 0.9:
 			l.model.visible = false
@@ -343,8 +373,8 @@ func step(dt: float, race) -> void:
 		elif r.phase == "jump":
 			if r.t >= 0.5:
 				var t = r.target
-				if t != null and not t.finished and not race.fx.is_carried(t):
-					if t.shield_time > 0:
+				if t != null and not t.finished and not race.fx.is_carried(t) and t.ghost_time <= 0:
+					if t.shield_time > 0 or t.bolt_time > 0:
 						t.shield_time = 0
 						t.events.append("blocked")
 					else: stomp(t)
@@ -359,15 +389,20 @@ func step(dt: float, race) -> void:
 			if r.t > 0.6:
 				rex = null
 				rex_model.visible = false
+	step_new(dt, race)
 
 func cpu_wants(k: Kart, race) -> bool:
 	if k.item == null:
 		k.ai_hold = 0
+		k.item_held = false
 		return false
 	k.ai_hold += 1.0 / 120.0
 	var h := k.ai_hold
+	# Wolf and T-Rex racers trail droppable items behind them as a guard
+	var smart: int = k.skill.get("items", 0) if not k.skill.is_empty() else 0
+	k.item_held = smart >= 1 and DROPPABLE.has(k.item)
 	if h < 0.8: return false
-	if h > 12 and (k.item == "lasso" or k.item == "swap") and not can_target(ahead(k, race), race):
+	if h > 12 and (k.item in ["lasso", "swap", "chicken"]) and not can_target(ahead(k, race), race):
 		k.item = null
 		return false
 	match k.item:
@@ -385,10 +420,24 @@ func cpu_wants(k: Kart, race) -> bool:
 			var t = ahead(k, race)
 			return can_target(t, race) and (t.progress - k.progress > 15 or h > 5)
 		"trex": return rex == null and h > 1.2
+		"bat":
+			var t = ahead(k, race)
+			return (can_target(t, race) and t.progress - k.progress < 70 and h > 1.0) or h > 6
+		"weed", "eggs":
+			var close := false
+			for o in race.karts:
+				if o != k and not o.finished and k.progress - o.progress > 3 and k.progress - o.progress < 30: close = true
+			return (close and h > 1.5) or h > (14.0 if smart >= 1 else 8.0)
+		"hands": return h > 1.5
+		"chicken": return can_target(ahead(k, race), race) and h > 1.0
+		"ghost":
+			var coming: bool = (rex != null and rex.target == k) or not chickens.filter(func(c): return c.target == k).is_empty()
+			return coming or h > 4
 	return false
 
 # visuals, once per rendered frame
 func animate(dt: float, time: float) -> void:
+	animate_new(dt, time)
 	for s in slicks:
 		s.mesh.visible = s.age < OIL_LIFE - 3 or int(floor(time * 8)) % 2 == 0
 	for l in active_lassos:
@@ -428,7 +477,7 @@ func animate(dt: float, time: float) -> void:
 	var y: float
 	var z: float
 	var heading: float
-	if r.phase == "run" or (r.phase == "leave" and r.x == null):
+	if r.phase == "run" or (r.phase != "jump" and r.x == null):
 		var pt := track.point_at(track.wrap_dist(r.prog), r.lat)
 		x = pt.x; y = pt.y; z = pt.z; heading = pt.heading
 	elif r.phase == "jump":
@@ -448,6 +497,386 @@ func animate(dt: float, time: float) -> void:
 	rex_model.rotation.y = heading
 	rex_head.rotation.x = (-0.4 + sin(time * 30) * 0.08) if r.phase == "stay" else sin(time * 11) * 0.1
 	if r.phase == "run": rex_model.position.y += abs(sin(time * 22)) * 0.5
+
+
+# ======================================================================
+# The new power-ups: Boomerang Bat, Tumbleweed, Dino Eggs, Ghost Mode, Zombie Hands, Chicken Bomb.
+# Every hit is short and silly (about a second), never a crash.
+# ======================================================================
+const BAT_SPEED := 55.0
+const CHICKEN_SPEED := 48.0
+
+var bat_list: Array = []
+var weeds: Array = []
+var dinos: Array = []
+var hand_list: Array = []
+var chickens: Array = []
+
+func _free_list(list: Array) -> void:
+	for e in list:
+		if is_instance_valid(e.node): e.node.queue_free()
+	list.clear()
+
+func reset_new() -> void:
+	for l in [bat_list, weeds, dinos, hand_list, chickens]: _free_list(l)
+
+# What happens when a thrown or dropped item reaches a racer: "pass" (ghost or carried),
+# "blocked" (shield, or an item held behind them) or "hit".
+func hit_kart(t: Kart, kind: String, race) -> String:
+	if t.ghost_time > 0 or race.fx.is_carried(t) or t.finished: return "pass"
+	if t.bolt_time > 0: return "blocked"
+	if t.shield_time > 0:
+		t.shield_time = 0
+		t.events.append("blocked")
+		return "blocked"
+	if t.item_held and DROPPABLE.has(t.item):
+		use_up(t)
+		t.item_held = false
+		t.events.append("blocked")
+		t.events.append("msg:Your item blocked it!")
+		return "blocked"
+	var msg := ""
+	match kind:
+		"bat":
+			t.stun_time = max(t.stun_time, 0.9); t.spin_time = 0.8; t.speed *= 0.55; msg = "Bonked by a bat!"
+		"weed":
+			t.stun_time = max(t.stun_time, 1.0); t.spin_time = 0.9; t.speed *= 0.5; msg = "Tangled in a tumbleweed!"
+		"dino":
+			t.stun_time = max(t.stun_time, 0.6); t.speed *= 0.6; msg = "Dino bump!"
+		"hand":
+			t.stun_time = max(t.stun_time, 0.7); t.speed *= 0.5; msg = "Grabbed by zombie hands!"
+		"chicken":
+			t.stun_time = max(t.stun_time, 1.0); t.spin_time = 0.9; t.speed *= 0.5; msg = "Feathered!"
+	t.drifting = false
+	t.events.append("bonk")
+	t.events.append("hit:" + kind)
+	t.events.append("msg:" + msg)
+	drop_candy(t)
+	return "hit"
+
+# Take one use of the kart's item away (Dino Eggs have three).
+func use_up(k: Kart) -> void:
+	k.item_count -= 1
+	if k.item_count <= 0:
+		k.item = null
+		k.item_count = 0
+
+func _spot(prog: float, lat: float) -> Dictionary:
+	var d := track.wrap_dist(prog)
+	var h := track.half_width_at(track.idx(d))
+	var l := clampf(lat, -h + 1.2, h - 1.2)
+	var p := track.point_at(d, l)
+	p.lat = l
+	p.hw = h
+	return p
+
+func _near(k: Kart, x: float, y: float, z: float, r: float) -> bool:
+	return (k.x - x) ** 2 + (k.z - z) ** 2 < r * r and abs(k.ground_y + k.y - y) < 3.0
+
+func throw_bat(k: Kart) -> void:
+	var dir := -1.0 if k.aim < -0.5 else 1.0
+	var n := Node3D.new()
+	var m := Models.model_node("batsy", {width = 2.2, floor = false})
+	if m != null: n.add_child(m)
+	n.set_meta("rock", m)
+	root.add_child(n)
+	bat_list.append({owner = k, prog = k.progress + dir * 3, lat = k.track_lateral, dir = dir, phase = "out", gone = 0.0, hits = [], t = 0.0, node = n, x = k.x, y = k.ground_y + 1.2, z = k.z, heading = k.heading})
+
+func drop_weed(k: Kart) -> void:
+	var fwd := k.aim > 0.5
+	var prog := k.progress + 7.0 if fwd else safe_spot(k.progress - 4.0)
+	var n := _weed_node()
+	root.add_child(n)
+	weeds.append({owner = k, prog = prog, base = k.track_lateral, v = 20.0 if fwd else -9.0, t = 0.0, node = n, x = k.x, y = k.ground_y, z = k.z, heading = k.heading})
+
+func drop_egg(k: Kart) -> void:
+	var fwd := k.aim > 0.5
+	var prog := safe_spot(k.progress + 18.0) if fwd else safe_spot(k.progress - 3.5)
+	var n := Node3D.new()
+	var egg := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.45; sm.height = 1.2
+	egg.mesh = sm
+	egg.material_override = TrackBuilder.lit(Color("#f3ead2"))
+	egg.position.y = 0.6
+	n.add_child(egg)
+	for i in 5:
+		var spot := MeshInstance3D.new()
+		var ss := SphereMesh.new()
+		ss.radius = 0.12; ss.height = 0.24
+		spot.mesh = ss
+		spot.material_override = TrackBuilder.lit(Color("#5fb04a"))
+		var a := i * 1.3
+		spot.position = Vector3(cos(a) * 0.4, 0.4 + (i % 3) * 0.25, sin(a) * 0.4)
+		n.add_child(spot)
+	var dino := Models.model_node("trex", {height = 1.7})
+	if dino != null:
+		dino.visible = false
+		n.add_child(dino)
+	n.set_meta("egg", [egg] + n.get_children().slice(1, 6))
+	n.set_meta("dino", dino)
+	root.add_child(n)
+	dinos.append({owner = k, prog = prog, lat = k.track_lateral, dir = 1.0 if randf() < 0.5 else -1.0, t = 0.0, node = n, x = k.x, y = k.ground_y, z = k.z, heading = k.heading})
+
+func zombie_hands(k: Kart, race, at = null) -> void:
+	var t = ahead(k, race)
+	var prog: float
+	if at != null: prog = at
+	elif can_target(t, race): prog = t.progress + 30.0
+	else: prog = k.progress - 30.0 # in first place the hands pop up behind you
+	prog = safe_spot(prog)
+	var d := track.wrap_dist(prog)
+	var h := track.half_width_at(track.idx(d)) - 1.5
+	var slots := []
+	for i in 6: slots.append(-h + 2 * h * i / 5.0)
+	slots.shuffle()
+	for i in 4:
+		var p := _spot(prog + randf_range(-1.5, 1.5), slots[i])
+		var n := _hand_node()
+		n.position = Vector3(p.x, p.y - 2.0, p.z)
+		n.rotation.y = p.heading + randf_range(-0.5, 0.5)
+		root.add_child(n)
+		hand_list.append({owner = k, x = p.x, y = p.y, z = p.z, t = -i * 0.12, node = n, life = 6.0})
+
+func chicken_bomb(k: Kart, race) -> void:
+	var t = ahead(k, race)
+	var n := Node3D.new()
+	var m := Models.model_node("chicken", {height = 1.4})
+	if m != null: n.add_child(m)
+	root.add_child(n)
+	chickens.append({owner = k, target = t if can_target(t, race) else null, prog = k.progress + 2, lat = k.track_lateral, t = 0.0, node = n, x = k.x, y = k.ground_y, z = k.z, heading = k.heading})
+
+static func _weed_node() -> Node3D:
+	var n := Node3D.new()
+	var ball := Node3D.new()
+	var m := TrackBuilder.lit(Color("#b08a4e"), {roughness = 1.0})
+	var m2 := TrackBuilder.lit(Color("#8a6a36"), {roughness = 1.0})
+	for i in 7:
+		var r := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.7 + (i % 3) * 0.1; tm.outer_radius = tm.inner_radius + 0.09
+		tm.rings = 18; tm.ring_segments = 4
+		r.mesh = tm
+		r.material_override = m if i % 2 == 0 else m2
+		r.rotation = Vector3(i * 0.9, i * 1.7, i * 0.45)
+		ball.add_child(r)
+	ball.position.y = 0.95
+	n.add_child(ball)
+	n.set_meta("ball", ball)
+	return n
+
+static func _hand_node() -> Node3D:
+	var n := Node3D.new()
+	var skin := TrackBuilder.lit(Color("#7fbf5a"), {roughness = 0.8})
+	var sleeve := TrackBuilder.lit(Color("#5a4a6a"), {roughness = 0.9})
+	var arm := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.22; cm.bottom_radius = 0.28; cm.height = 1.2; cm.radial_segments = 10
+	arm.mesh = cm
+	arm.material_override = sleeve
+	arm.position.y = 0.6
+	n.add_child(arm)
+	var palm := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.55, 0.5, 0.22)
+	palm.mesh = bm
+	palm.material_override = skin
+	palm.position.y = 1.4
+	n.add_child(palm)
+	for i in 4:
+		var f := MeshInstance3D.new()
+		var fm := CapsuleMesh.new()
+		fm.radius = 0.06; fm.height = 0.42
+		f.mesh = fm
+		f.material_override = skin
+		f.position = Vector3(-0.2 + i * 0.13, 1.82, 0)
+		f.rotation.z = (i - 1.5) * 0.12
+		n.add_child(f)
+	var thumb := MeshInstance3D.new()
+	var tmh := CapsuleMesh.new()
+	tmh.radius = 0.065; tmh.height = 0.36
+	thumb.mesh = tmh
+	thumb.material_override = skin
+	thumb.position = Vector3(0.36, 1.45, 0)
+	thumb.rotation.z = -0.9
+	n.add_child(thumb)
+	return n
+
+# physics for the new items, once per fixed step
+func step_new(dt: float, race) -> void:
+	var L := track.length
+	for i in range(bat_list.size() - 1, -1, -1):
+		var b: Dictionary = bat_list[i]
+		b.t += dt
+		var owner: Kart = b.owner
+		if b.phase == "out":
+			b.prog += b.dir * BAT_SPEED * dt
+			b.gone += BAT_SPEED * dt
+			# swoop toward the nearest racer in front of the bat
+			var best = null
+			var bd := 30.0
+			for k in race.karts:
+				if k == owner or b.hits.has(k) or k.finished: continue
+				var dd: float = (k.progress - b.prog) * b.dir
+				if dd > -1 and dd < bd:
+					bd = dd; best = k
+			if best != null: b.lat += (best.track_lateral - b.lat) * min(1.0, 5 * dt)
+			if b.gone > (110.0 if b.dir > 0 else 70.0): b.phase = "back"
+		else:
+			var to: float = owner.progress - b.prog
+			b.prog += sign(to) * min(abs(to), 65.0 * dt)
+			b.lat += (owner.track_lateral - b.lat) * min(1.0, 4 * dt)
+		var p := _spot(b.prog, b.lat)
+		b.x = p.x; b.y = p.y + 1.3; b.z = p.z; b.heading = p.heading + (PI if (b.phase == "back") == (b.dir > 0) else 0.0)
+		var done: bool = b.t > 9.0 or (b.phase == "back" and abs(owner.progress - b.prog) < 3)
+		for k in race.karts:
+			if done: break
+			if k == owner or b.hits.has(k): continue
+			if _near(k, b.x, b.y - 1.3, b.z, 2.2):
+				var r := hit_kart(k, "bat", race)
+				if r == "pass": continue
+				b.hits.append(k)
+				owner.events.append("msg:Bat bonk!" if r == "hit" else "msg:Blocked!")
+				if r == "blocked" or b.hits.size() >= 2: b.phase = "back"
+		if done:
+			b.node.queue_free()
+			bat_list.remove_at(i)
+	for i in range(weeds.size() - 1, -1, -1):
+		var w: Dictionary = weeds[i]
+		w.t += dt
+		w.prog += w.v * dt
+		var d := track.wrap_dist(w.prog)
+		var hw := track.half_width_at(track.idx(d))
+		var p := _spot(w.prog, w.base + sin(w.t * 1.7) * hw * 0.55)
+		w.x = p.x; w.y = p.y; w.z = p.z; w.heading = p.heading
+		var gone: bool = w.t > 14.0 or track.gap[track.idx(d)]
+		for k in race.karts:
+			if gone: break
+			if k == w.owner and w.t < 1.5: continue
+			if k.y > 1.0: continue
+			if _near(k, w.x, w.y, w.z, 2.0):
+				var r := hit_kart(k, "weed", race)
+				if r != "pass":
+					gone = true
+					if r == "hit" and k != w.owner: w.owner.events.append("msg:Tumbleweed got 'em!")
+		if gone:
+			poof_at(Vector3(w.x, w.y + 1, w.z), Color("#d9b26a"))
+			w.node.queue_free()
+			weeds.remove_at(i)
+	for i in range(dinos.size() - 1, -1, -1):
+		var e: Dictionary = dinos[i]
+		e.t += dt
+		var d := track.wrap_dist(e.prog)
+		var hw := track.half_width_at(track.idx(d)) - 1.5
+		if e.t > 0.7:
+			e.lat += e.dir * 3.2 * dt
+			if abs(e.lat) > hw:
+				e.lat = sign(e.lat) * hw
+				e.dir = -e.dir
+		var p := _spot(e.prog, e.lat)
+		e.x = p.x; e.y = p.y; e.z = p.z; e.heading = p.heading + e.dir * PI / 2
+		var gone: bool = e.t > 12.0
+		for k in race.karts:
+			if gone: break
+			if k == e.owner and e.t < 1.2: continue
+			if k.y > 1.2: continue
+			if _near(k, e.x, e.y, e.z, 1.8):
+				var r := hit_kart(k, "dino", race)
+				if r != "pass": gone = true
+		if gone:
+			poof_at(Vector3(e.x, e.y + 0.8, e.z), Color("#9ad16a"))
+			e.node.queue_free()
+			dinos.remove_at(i)
+	for i in range(hand_list.size() - 1, -1, -1):
+		var h: Dictionary = hand_list[i]
+		h.t += dt
+		var up := clampf(h.t / 0.7, 0, 1) if h.t < h.life - 0.5 else clampf((h.life - h.t) / 0.5, 0, 1)
+		h.up = up
+		var gone: bool = h.t > h.life
+		if up > 0.6:
+			for k in race.karts:
+				if k.y > 1.0 or k.hazard_immune.get("hands", 0.0) > 0: continue
+				if _near(k, h.x, h.y, h.z, 1.5):
+					k.hazard_immune["hands"] = 1.0
+					var r := hit_kart(k, "hand", race)
+					if r != "pass":
+						h.life = min(h.life, h.t + 0.5)
+						break
+		if gone:
+			h.node.queue_free()
+			hand_list.remove_at(i)
+	for i in range(chickens.size() - 1, -1, -1):
+		var c: Dictionary = chickens[i]
+		c.t += dt
+		var t = c.target
+		if t != null and not can_target(t, race): t = null
+		c.prog += CHICKEN_SPEED * dt
+		if t != null: c.lat += (t.track_lateral - c.lat) * min(1.0, 3 * dt)
+		var p := _spot(c.prog, c.lat)
+		c.x = p.x; c.y = p.y; c.z = p.z; c.heading = p.heading
+		var gone: bool = c.t > (10.0 if t != null else 4.0)
+		if t != null and c.prog >= t.progress - 1.0:
+			var r := hit_kart(t, "chicken", race)
+			c.x = t.x; c.y = t.ground_y; c.z = t.z
+			if r != "pass":
+				gone = true
+				if r == "hit": c.owner.events.append("msg:Chicken bomb!")
+		if gone:
+			poof_at(Vector3(c.x, c.y + 1, c.z), Color("#fff6d8"))
+			c.node.queue_free()
+			chickens.remove_at(i)
+
+# visuals for the new items, once per rendered frame
+func animate_new(dt: float, time: float) -> void:
+	for b in bat_list:
+		b.node.position = Vector3(b.x, b.y + sin(time * 9) * 0.25, b.z)
+		b.node.rotation.y = b.heading
+		var rock = b.node.get_meta("rock")
+		if rock != null: rock.rotation.z = sin(time * 30) * 0.3
+	for w in weeds:
+		w.node.position = Vector3(w.x, w.y + abs(sin(time * 6)) * 0.4, w.z)
+		w.node.rotation.y = w.heading
+		w.node.get_meta("ball").rotation.x += dt * w.v * 0.9
+	for e in dinos:
+		e.node.position = Vector3(e.x, e.y, e.z)
+		e.node.rotation.y = e.heading
+		var hatched: bool = e.t > 0.7
+		for m in e.node.get_meta("egg"): m.visible = not hatched
+		if not hatched: e.node.rotation.z = sin(time * 30) * 0.15
+		else: e.node.rotation.z = 0
+		var dino = e.node.get_meta("dino")
+		if dino != null:
+			dino.visible = hatched
+			dino.position.y = abs(sin(time * 14)) * 0.15
+	for h in hand_list:
+		var up: float = h.get("up", 0.0)
+		h.node.position = Vector3(h.x, h.y - 2.0 + up * 2.0, h.z)
+		h.node.rotation.z = sin(time * 7 + h.x) * 0.25 * up
+	for c in chickens:
+		c.node.position = Vector3(c.x, c.y + abs(sin(time * 18)) * 0.5, c.z)
+		c.node.rotation.y = c.heading
+
+func poof_at(pos: Vector3, color: Color) -> void:
+	var fake := {x = pos.x, z = pos.z, ground_y = pos.y - 0.8, y = 0.0}
+	poof(fake, color)
+
+# the new items on the mini map: [{x, z, color, r}]
+func map_marks() -> Array:
+	var out := []
+	for b in bat_list: out.append({x = b.x, z = b.z, color = Color("#b48cff"), r = 3.0})
+	for w in weeds: out.append({x = w.x, z = w.z, color = Color("#d9b26a"), r = 3.0})
+	for e in dinos: out.append({x = e.x, z = e.z, color = Color("#9ad16a"), r = 3.0})
+	for h in hand_list: out.append({x = h.x, z = h.z, color = Color("#7fbf5a"), r = 2.5})
+	for c in chickens: out.append({x = c.x, z = c.z, color = Color("#ffffff"), r = 3.0})
+	return out
+
+# ---------------- candy ----------------
+# Candy pickups on the road. Each one raises your top speed a little (up to 10). A hit drops 3.
+static func drop_candy(k: Kart) -> void:
+	if k.candy <= 0: return
+	var lose: int = min(3, k.candy)
+	k.candy -= lose
+	k.events.append("msg:Dropped %d candy!" % lose)
 
 
 # Glowing pads on the road that give a short boost.
@@ -550,5 +979,6 @@ class ItemBoxes:
 					b.mesh.visible = false
 					if k.item == null and not k.finished:
 						k.item = roll.call(k)
+						k.item_count = 3 if k.item == "eggs" else 1
 						on_pick.call(k)
 					break

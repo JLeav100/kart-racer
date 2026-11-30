@@ -32,6 +32,70 @@ const VEHICLES = [
 		model = {width = 2.9, yaw = 0.0, seat = Vector3(0, 0.98, 0), exhaust = Vector3(0, 0.6, -1.5), sparks = [Vector2(-0.9, -1.0), Vector2(0.9, -1.0)], driver_scale = 0.85, dome = Vector2(0.93, 1.08)}},
 ]
 
+# ---------------- build your ride ----------------
+# Every racer has six stat bars (0-10): Speed, Acceleration, Handling, Drift, Weight, Off-road.
+# The ride sets the starting bars, then the engine, the wheels and the racer's weight class add or take away.
+const STAT_KEYS = ["speed", "accel", "handling", "drift", "weight", "offroad"]
+const STAT_NAMES = {speed = "Speed", accel = "Acceleration", handling = "Handling", drift = "Drift", weight = "Weight", offroad = "Off-road"}
+
+const BODY_BARS = {
+	kart = {speed = 5, accel = 5, handling = 5, drift = 5, weight = 5, offroad = 4},
+	bike = {speed = 4, accel = 6, handling = 7, drift = 6, weight = 3, offroad = 3},
+	saucer = {speed = 6, accel = 4, handling = 4, drift = 4, weight = 5, offroad = 7},
+}
+
+const ENGINES = [
+	{id = "putt", name = "Putt-Putt", desc = "Nice and even", bars = {}, flame = Color("#ffb347")},
+	{id = "rocket", name = "Rocket Engine", desc = "Huge top speed, slow to get going", bars = {speed = 3, accel = -3, weight = 1}, flame = Color("#ff5a2a")},
+	{id = "zippy", name = "Zippy Twin", desc = "Jumps off the line", bars = {accel = 3, speed = -2, weight = -1}, flame = Color("#5dff8a")},
+	{id = "drift", name = "Drift Pipes", desc = "Drift sparks come faster", bars = {drift = 3, handling = 1, speed = -1, accel = -1}, flame = Color("#d64fff")},
+]
+
+const WHEELS = [
+	{id = "standard", name = "Standard Wheels", desc = "Good at everything", bars = {}},
+	{id = "monster", name = "Monster Wheels", desc = "Rolls over grass and mud", bars = {offroad = 4, weight = 1, handling = -2, speed = -1}},
+	{id = "slick", name = "Slick Wheels", desc = "Fast and slidey", bars = {speed = 2, drift = 1, handling = -1, offroad = -2}},
+	{id = "bouncy", name = "Bouncy Balloons", desc = "Quick and nimble, but light", bars = {accel = 2, handling = 2, speed = -2, weight = -2}},
+]
+
+# weight class of each racer
+const CLASSES = {
+	light = {name = "Light", bars = {accel = 1, handling = 1, speed = -1, weight = -3}},
+	medium = {name = "Medium", bars = {}},
+	heavy = {name = "Heavy", bars = {speed = 1, accel = -1, weight = 3}},
+}
+const CHARACTER_CLASS = {
+	"robot": "heavy", "frankie": "heavy", "bride": "medium", "alien": "medium", "cowboy": "medium", "cowgirl": "medium",
+	"ghost": "light", "angel-girl": "light", "angel-boy": "light", "chicken": "light", "banana": "light",
+}
+
+static func class_of(char_id: String) -> Dictionary:
+	return CLASSES[CHARACTER_CLASS.get(char_id, "medium")]
+
+static func bars(char_i: int, veh_i: int, eng_i: int, whl_i: int) -> Dictionary:
+	var c: Dictionary = CHARACTERS[char_i]
+	var v: Dictionary = VEHICLES[veh_i]
+	var out: Dictionary = BODY_BARS[v.id].duplicate()
+	for add in [ENGINES[eng_i].bars, WHEELS[whl_i].bars, class_of(c.id).bars]:
+		for key in add: out[key] = out[key] + add[key]
+	for key in STAT_KEYS: out[key] = clampi(out[key], 1, 10)
+	return out
+
+# Turn the bars into driving numbers (bar 5 = the old Go-Kart).
+static func stats_from(veh_i: int, b: Dictionary) -> Dictionary:
+	var st: Dictionary = VEHICLES[veh_i].stats.duplicate()
+	st.maxSpeed = 27.55 + 0.15 * b.speed
+	st.accel = 11.0 + 1.3 * b.accel
+	st.turn = 1.85 + 0.08 * b.handling
+	st.grip = 5.0 + 0.8 * b.handling
+	st.drift = 0.82 + 0.04 * b.drift
+	st.mass = 0.6 + 0.08 * b.weight
+	st.offroad = 0.32 + 0.055 * b.offroad
+	return st
+
+static func build_stats(char_i: int, veh_i: int, eng_i: int, whl_i: int) -> Dictionary:
+	return stats_from(veh_i, bars(char_i, veh_i, eng_i, whl_i))
+
 static func portrait(id: String) -> Texture2D:
 	var path := "res://icons/%s.jpg" % id
 	return load(path) if ResourceLoader.exists(path) else null

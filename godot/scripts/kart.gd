@@ -5,17 +5,25 @@
 class_name Kart
 extends RefCounted
 
+# Drift boosts: hold a drift long enough for blue, then orange, then purple sparks. Bigger sparks, longer boost.
 const DRIFT_TIERS = [
 	{time = 0.0, boost = 0.0, color = Color("#ffffff")},
-	{time = 0.6, boost = 0.6, color = Color("#3ee8ff")},
-	{time = 1.3, boost = 1.0, color = Color("#ffd23d")},
-	{time = 2.2, boost = 1.4, color = Color("#ff4fd8")},
+	{time = 0.65, boost = 0.75, color = Color("#3ee8ff")},
+	{time = 1.35, boost = 1.25, color = Color("#ff9a1f")},
+	{time = 2.2, boost = 1.8, color = Color("#d64fff")},
 ]
+# How much normal (not drifting) steering fades at top speed. At full speed a kart turns about 40% as
+# sharply as when slow, so tight corners need a drift or a touch of brake. Drifting keeps its full turn.
+const HIGH_SPEED_FADE := 0.58
+const CANDY_MAX := 10
+const CANDY_SPEED := 0.004 # top speed +0.4% per candy
 const NO_INPUT = {steer = 0.0, gas = 0.0, brake = 0.0, drift = false, item = false}
 
 var name := ""
 var character: Dictionary
 var vehicle: Dictionary
+var engine: Dictionary
+var wheels: Dictionary
 var stats: Dictionary
 var is_human := false
 var player_index := -1
@@ -48,6 +56,8 @@ var drifting := false
 var drift_dir := 0.0
 var drift_time := 0.0
 var drift_held_prev := false
+var slip := 0.0       # how far the body swings sideways in a drift (radians, eased with a little overshoot)
+var slip_v := 0.0
 var boost_time := 0.0
 var shield_time := 0.0
 var stun_time := 0.0
@@ -77,12 +87,35 @@ var hazard_immune := {}
 var wisp_cool := {}
 var blackout := 0.0
 var pd := {} # last track distance per set-piece trigger
+# racing extras
+var skill := {}          # computer racer difficulty (see AI.SKILLS); empty for players
+var rival = null         # a computer rival chases this kart (the player it picked)
+var draft_time := 0.0    # time spent in someone's slipstream
+var gas_since = null     # race time the gas went down during the countdown (rocket start)
+var candy := 0
+var ai_drift := 0.0      # computer/helper drift bookkeeping
+var ai_drift_bad := 0.0
+var branch = null        # Track of the shortcut this kart is on (null = main road)
+var b_index := -1
+var b_dist := 0.0
+var b_lat := 0.0
+var item_count := 0      # items with several uses (Dino Eggs)
+var item_held := false   # holding the item button: the item trails behind you and blocks one hit
+var item_hold_time := 0.0
+var aim := 0.0           # stick up = throw forward (+1), stick down = drop backward (-1)
+var bolt_time := 0.0     # Frankie's Bolt: big and electric
+var ghostly_time := 0.0  # Ghost Mode item: see-through, pass through things
+var stuck_web := 0.0
 
 func _init(opts: Dictionary) -> void:
 	name = opts.get("name", "")
 	character = opts.character
 	vehicle = opts.vehicle
-	stats = vehicle.stats.duplicate()
+	engine = opts.get("engine", Roster.ENGINES[0])
+	wheels = opts.get("wheels", Roster.WHEELS[0])
+	stats = opts.stats.duplicate() if opts.has("stats") else vehicle.stats.duplicate()
+	if not stats.has("drift"): stats.drift = 1.0
+	if not stats.has("mass"): stats.mass = 1.0
 	is_human = opts.get("is_human", false)
 	player_index = opts.get("player_index", -1)
 	device_id = opts.get("device_id", "")
@@ -95,7 +128,7 @@ func reset() -> void:
 	ground_y = 0; ground_ok = false; air_time = 0
 	pitch = 0; roll = 0
 	heading = 0; speed = 0; lat = 0; vx = 0; vz = 0
-	drifting = false; drift_dir = 0; drift_time = 0; drift_held_prev = false
+	drifting = false; drift_dir = 0; drift_time = 0; drift_held_prev = false; slip = 0; slip_v = 0
 	boost_time = 0; shield_time = 0; stun_time = 0; spin_time = 0; squash_time = 0; ghost_time = 0
 	item = null
 	track_index = -1; track_dist = 0; track_lateral = 0
@@ -104,6 +137,9 @@ func reset() -> void:
 	steer_vis = 0; wheel_spin = 0
 	events = []
 	ramp_prev = null; last_good = null; stuck_time = 0; hazard_immune = {}; wisp_cool = {}; blackout = 0; pd = {}
+	draft_time = 0; gas_since = null; candy = 0; ai_drift = 0; ai_drift_bad = 0
+	branch = null; b_index = -1; b_dist = 0; b_lat = 0
+	item_count = 0; item_held = false; item_hold_time = 0; aim = 0; bolt_time = 0; ghostly_time = 0; stuck_web = 0
 
 func place_on_grid(track: Track, dist: float, lateral: float) -> void:
 	reset()
@@ -123,7 +159,8 @@ func move_to(track: Track, prog: float, lateral: float) -> void:
 	track_index = pr.index; track_dist = pr.dist; track_lateral = pr.lateral
 	ground_y = p.y; ground_ok = true
 	y = 0; vy = 0; lat = 0; air_time = 0
-	drifting = false
+	drifting = false; slip = 0; slip_v = 0
+	branch = null
 	progress = prog
 	ramp_prev = pr.dist; last_good = pr.dist
 
@@ -133,6 +170,20 @@ func drift_tier() -> int:
 	for i in range(1, DRIFT_TIERS.size()):
 		if drift_time >= DRIFT_TIERS[i].time: t = i
 	return t
+
+# Normal steering turn rate (radians a second) at a speed, not drifting.
+static func turn_rate_for(st: Dictionary, spd: float) -> float:
+	var a: float = abs(spd)
+	var low: float = min(1.0, a / 5.0)
+	var f: float = clampf(a / st.maxSpeed, 0.0, 1.3)
+	return st.turn * low * max(0.25, 1.0 - HIGH_SPEED_FADE * pow(f, 1.5))
+
+# Drift turn rate at a steer amount s (-1 = wide, +1 = tight) relative to the drift direction.
+static func drift_rate_for(st: Dictionary, s: float) -> float:
+	return st.turn * st.drift * (0.62 + 0.42 * s)
+
+func top_speed() -> float:
+	return stats.maxSpeed * speed_scale * (1.0 + CANDY_SPEED * candy)
 
 func give_boost(seconds: float) -> void:
 	boost_time = max(boost_time, seconds)
@@ -149,19 +200,24 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	var st := stats
 	boost_time = max(0.0, boost_time - dt)
 	shield_time = max(0.0, shield_time - dt)
+	bolt_time = max(0.0, bolt_time - dt)
+	ghostly_time = max(0.0, ghostly_time - dt)
+	stuck_web = max(0.0, stuck_web - dt)
 	stun_time = max(0.0, stun_time - dt)
 	spin_time = max(0.0, spin_time - dt)
 	squash_time = max(0.0, squash_time - dt)
 	var boosting := boost_time > 0
-	var shielded := shield_time > 0
+	var shielded := shield_time > 0 or bolt_time > 0
 	var slowed_by_grass := offroad and not boosting and not shielded
 	gas_in = ctl.gas
 
-	var top: float = st.maxSpeed * speed_scale
+	var top: float = top_speed()
 	if slowed_by_grass: top *= st.offroad
 	if boosting: top *= 1.32
 	if shielded: top *= 1.08
+	if ghostly_time > 0: top *= 1.05
 	if stun_time > 0: top *= 0.35
+	if stuck_web > 0: top *= 0.45
 
 	# --- speed ---
 	var gas: float = ctl.gas
@@ -190,26 +246,34 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	if drifting and (not ctl.drift or speed < 7):
 		var tier := drift_tier()
 		drifting = false
-		if tier > 0 and speed >= 7: give_boost(DRIFT_TIERS[tier].boost)
+		if tier > 0 and speed >= 7: give_boost(DRIFT_TIERS[tier].boost * stats.drift)
 
 	# --- steering ---
 	var abs_s: float = abs(speed)
 	var low_speed: float = min(1.0, abs_s / 5.0)
-	var sf: float = low_speed * (1.0 - 0.22 * min(1.0, abs_s / st.maxSpeed))
 	var dir_sign := 1.0 if speed >= 0 else -1.0
 	var trn: float
 	if drifting:
 		var s: float = ctl.steer * drift_dir
-		trn = drift_dir * st.turn * (0.85 + 0.6 * s)
+		trn = drift_dir * drift_rate_for(st, s) * low_speed
 		var before := drift_tier()
-		drift_time += dt * (0.8 + 0.4 * max(0.0, s))
+		drift_time += dt * (0.75 + 0.5 * max(0.0, s)) * (0.85 + 0.15 * st.drift)
 		if drift_tier() > before: events.append("spark%d" % drift_tier())
-		var target_lat := -drift_dir * speed * 0.05
-		lat += (target_lat - lat) * min(1.0, 4 * dt)
+		# the back steps out: the kart slides toward the outside of the turn while its nose points in
+		var target_lat := -drift_dir * speed * (0.085 - 0.03 * s)
+		lat += (target_lat - lat) * min(1.0, 3.5 * dt)
 	else:
-		trn = ctl.steer * st.turn
+		trn = ctl.steer * turn_rate_for(st, speed)
 		lat *= exp(-st.grip * dt)
-	heading -= trn * (low_speed if drifting else sf) * dir_sign * dt
+		# yanking the wheel at high speed scrubs a little speed: drifting is the fast way round
+		var hard: float = abs(ctl.steer) - 0.7
+		if hard > 0 and abs_s > top * 0.75 and not boosting:
+			speed -= sign(speed) * hard * 9.0 * dt
+	heading -= trn * dir_sign * dt
+	# body swing: nose turns into the corner (about 30 to 40 degrees), springs back straight when you let go
+	var slip_target: float = -drift_dir * (0.58 + 0.14 * ctl.steer * drift_dir) if drifting else 0.0
+	slip_v += ((slip_target - slip) * 70.0 - slip_v * 12.0) * dt
+	slip += slip_v * dt
 	steer_vis += ((drift_dir if drifting else float(ctl.steer)) - steer_vis) * min(1.0, 10 * dt)
 
 	# --- move ---
@@ -224,10 +288,14 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	follow_ground(track, dt)
 
 # Height: flies with gravity and lands on the road. When the road drops away faster than gravity pulls, you get air.
-func follow_ground(track: Track, dt: float) -> void:
-	var g := track.ground_at(track_dist, track_lateral)
+func follow_ground(main: Track, dt: float) -> void:
+	var track: Track = branch if branch != null else main
+	var g_dist: float = b_dist if branch != null else track_dist
+	var g_lat: float = b_lat if branch != null else track_lateral
+	var g_idx: int = b_index if branch != null else track_index
+	var g := track.ground_at(g_dist, g_lat)
 	var hole := not is_finite(g)
-	if hole: g = track.center_y(track_dist)
+	if hole: g = track.center_y(g_dist)
 	var gv := (g - ground_y) / dt if ground_ok else 0.0
 	var ab := ground_y + y + vy * dt
 	vy -= 22 * dt
@@ -240,18 +308,21 @@ func follow_ground(track: Track, dt: float) -> void:
 		air_time = 0
 	else:
 		air_time += dt
-	var i := track.ring(track_index)
+	var i := track.ring(g_idx)
 	var fdot := sin(heading) * track.tx[i] + cos(heading) * track.tz[i]
 	var slp := track.slope[i]
-	var side := (track.ground_at(track_dist, track_lateral + 1) - track.ground_at(track_dist, track_lateral - 1)) / 2.0
+	var side := (track.ground_at(g_dist, g_lat + 1) - track.ground_at(g_dist, g_lat - 1)) / 2.0
 	if y < 0.3 and is_finite(side):
 		pitch = -atan(slp * fdot)
 		roll = -atan(side * fdot)
 
 func collide_with_track(track: Track) -> void:
+	if branch != null:
+		_collide_branch(track)
+		return
 	var p := track.project(x, z, track_index)
 	track_index = p.index
-	var lim: float = track.wall_offset_at(p.index) - stats.radius
+	var lim: float = track.wall_limit(p.index, p.lateral) - stats.radius
 	var plat: float = p.lateral
 	if abs(plat) > lim:
 		var sgn := signf(plat)
@@ -284,6 +355,58 @@ func collide_with_track(track: Track) -> void:
 	if dd < -track.length / 2: dd += track.length
 	progress += dd
 	track_dist = p.dist
+	facing_dot = sin(heading) * p.tx + cos(heading) * p.tz
+
+# Bounce off a wall at sideways offset plat beyond lim (n = the road's sideways direction there).
+func _wall_bounce(nx: float, nz: float) -> void:
+	var vn := vx * nx + vz * nz
+	if vn > 0:
+		vx -= nx * vn * 1.3; vz -= nz * vn * 1.3
+		var sh := sin(heading)
+		var ch := cos(heading)
+		speed = (vx * sh + vz * ch) * 0.95
+		lat = -vx * ch + vz * sh
+		if vn > 5:
+			speed *= 0.85
+			events.append("bonk")
+
+# On a shortcut branch: the branch's own fences and mud, and progress counted along the main road.
+var branch_info: Dictionary = {} # {from, to, open_side_until, open_side_after} from the shortcut
+func _collide_branch(main: Track) -> void:
+	var br: Track = branch
+	var p := br.project(x, z, b_index)
+	b_index = p.index
+	var plat: float = p.lateral
+	var lim: float = br.wall_offset_at(p.index) - stats.radius
+	# in the Y-junctions the side facing the main road is open
+	var open_side: bool = plat > 0 and (p.dist < branch_info.get("open_until", 0.0) or p.dist > br.length - branch_info.get("open_last", 0.0))
+	if abs(plat) > lim and not open_side:
+		var sgn := signf(plat)
+		var ov: float = abs(plat) - lim
+		var nx: float = -p.tz * sgn
+		var nz: float = p.tx * sgn
+		x -= nx * ov; z -= nz * ov
+		_wall_bounce(nx, nz)
+		plat = sgn * lim
+	b_lat = plat
+	b_dist = p.dist
+	offroad = abs(plat) > br.half_width_at(p.index) + br.curb_width * 0.6
+	var md: float
+	if branch_info.has("map"):
+		var mp_arr: PackedFloat32Array = branch_info.map
+		var fi: float = clampf(b_dist / br.spacing, 0.0, mp_arr.size() - 1.001)
+		var i0 := int(fi)
+		md = lerpf(mp_arr[i0], mp_arr[i0 + 1], fi - i0)
+	else:
+		md = branch_info.from + clampf(b_dist / br.length, 0.0, 1.0) * (branch_info.to - branch_info.from)
+	var dd: float = md - track_dist
+	if dd > main.length / 2: dd -= main.length
+	if dd < -main.length / 2: dd += main.length
+	progress += dd
+	track_dist = main.wrap_dist(md)
+	var mp := main.project(x, z, main.idx(track_dist))
+	track_index = main.idx(track_dist)
+	track_lateral = mp.lateral
 	facing_dot = sin(heading) * p.tx + cos(heading) * p.tz
 
 func world_pos() -> Vector3:
