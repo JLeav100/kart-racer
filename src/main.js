@@ -11,6 +11,7 @@ import { BoostPads, ItemBoxes, ItemSystem, ITEMS } from './items.js';
 import { MiniMap } from './minimap.js';
 import { Sfx } from './audio.js';
 import { TrackRuntime } from './trackfx.js';
+import { loadModels } from './models.js';
 
 const STEP = 1 / 120;
 const MAX_PLAYERS = 4;
@@ -685,4 +686,11 @@ class Game {
   }
 }
 
+// Load the 3D models first (a few seconds), then start.
+const loading = document.createElement('div');
+loading.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#1b1530;color:#fff;font:32px "Lilita One",Arial,sans-serif;z-index:100';
+loading.textContent = 'Loading Leavitt Lanes…';
+document.body.appendChild(loading);
+await loadModels((done, total) => { loading.textContent = `Loading Leavitt Lanes… ${Math.round((done / total) * 100)}%`; });
+loading.remove();
 window.game = new Game();

@@ -1,4 +1,5 @@
-// Track: "Creakwood Manor" (haunted house). Placeholder art: simple shapes.
+// Track: "Creakwood Manor" (haunted house). Uses the Meshy models (see
+// src/models.js) where they loaded, and simple shapes otherwise.
 // Full design: docs/tracks/haunted-house.md
 //
 // A lap: Moonrise Gate -> Pumpkin Patch Rollers -> Grinning Door & Musical
@@ -8,6 +9,8 @@
 //
 // Points are [x, z, height, width] in meters, driven in order; the first is the start line.
 // All other positions are "d" = meters along the track from the start line.
+
+import { hasModel, modelMesh, modelForInstancing } from '../models.js';
 
 const LAPS = 3;
 
@@ -120,6 +123,7 @@ export default {
       items: [[150, 5.5], [172, -5.5], [222, 5.5], [240, -5.5], [268, 5.5], [290, -5.5]].map(([at, lateral], i) => ({ at, lateral, phase: 0.4 * i })),
       build(THREE) {
         const g = new THREE.Group();
+        if (hasModel('jack-o-lantern')) { g.add(modelMesh('jack-o-lantern', { height: 3.4 })); return g; }
         const body = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 9), new THREE.MeshLambertMaterial({ color: '#ff7a1a', emissive: '#5a1f00' }));
         body.scale.set(1.1, 0.9, 1.1); body.position.y = 1.45;
         const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.25, 0.6, 6), new THREE.MeshLambertMaterial({ color: '#3d6b2a' }));
@@ -139,6 +143,7 @@ export default {
       items: [[366, -8], [378, 8], [390, -8], [402, 8], [414, -8, 1.5]].map(([at, lateral, radius], i) => ({ at, lateral, radius, dir: i % 2 ? -1 : 1, phase: i * 1.3 })),
       build(THREE, i) {
         const g = new THREE.Group();
+        if (hasModel('armchair')) { g.add(modelMesh('armchair', { height: 3.6 })); return g; }
         const color = ['#8a2a4a', '#2a5a8a', '#6a3a8a', '#2a7a5a', '#8a5a2a'][i % 5];
         const m = new THREE.MeshLambertMaterial({ color });
         const seat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 2.4), m); seat.position.y = 0.9;
@@ -160,6 +165,7 @@ export default {
         .map(([at, lateral]) => ({ at, lateral, phase: (at - 1228) * 0.05 })),
       build(THREE) {
         const g = new THREE.Group();
+        if (hasModel('popping-grave')) { g.add(modelMesh('popping-grave', { height: 2.4, yaw: Math.PI })); return g; }
         const stone = new THREE.MeshLambertMaterial({ color: '#9a96a8' });
         const slab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.7, 0.8), stone); slab.position.y = 0.85;
         const top = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.8, 12, 1, false, 0, Math.PI), stone);
@@ -210,7 +216,7 @@ export default {
     curbA: '#ff7a1a', curbB: '#f4f0e8',
     wallA: '#2d2238', wallB: '#4a3a5c',
     pillar: '#3a2e44',
-    archColor: '#3a2a4a', bannerBg: '#ff7a1a', bannerText: '#2b1b4a',
+    archColor: '#3a2a4a', archModel: 'start-arch', bannerBg: '#ff7a1a', bannerText: '#2b1b4a',
     decorate: decorateStatic,
   },
 
@@ -237,40 +243,48 @@ function decorateStatic({ THREE, scene, track, rng, isClear }) {
 
   // spooky trees
   const N_TREES = 220;
+  const treeModel = modelForInstancing('spooky-tree', { height: 10 });
   const trunkGeo = new THREE.CylinderGeometry(0.35, 0.6, 5, 6); trunkGeo.translate(0, 2.5, 0);
   const topGeo = new THREE.ConeGeometry(2.6, 6, 6); topGeo.translate(0, 7, 0);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: '#3b2a22' }), N_TREES);
-  const tops = new THREE.InstancedMesh(topGeo, new THREE.MeshLambertMaterial({ color: '#2a3b2c' }), N_TREES);
+  const trunks = treeModel ? new THREE.InstancedMesh(treeModel.geometry, treeModel.material, N_TREES)
+    : new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: '#3b2a22' }), N_TREES);
+  const tops = treeModel ? new THREE.Object3D() : new THREE.InstancedMesh(topGeo, new THREE.MeshLambertMaterial({ color: '#2a3b2c' }), N_TREES);
   const treeCount = place(N_TREES, 0, 45, 320, 6, (x, z, i) => {
     const sc = 0.7 + rng() * 0.8;
     e.set((rng() - 0.5) * 0.25, rng() * 6, (rng() - 0.5) * 0.25);
     q.setFromEuler(e); s.set(sc, sc, sc); p.set(x, -0.25, z);
     m.compose(p, q, s);
-    trunks.setMatrixAt(i, m); tops.setMatrixAt(i, m);
+    trunks.setMatrixAt(i, m); if (tops.isInstancedMesh) tops.setMatrixAt(i, m);
   });
   trunks.count = tops.count = treeCount;
   scene.add(trunks, tops);
 
   // gravestones
-  const N_GRAVES = 90;
+  const graveModel = modelForInstancing('gravestones', { height: 2.6 }); // a little group of stones and fence
+  const N_GRAVES = graveModel ? 45 : 90;
   const graveGeo = new THREE.BoxGeometry(1.4, 2, 0.4); graveGeo.translate(0, 1, 0);
-  const graves = new THREE.InstancedMesh(graveGeo, new THREE.MeshLambertMaterial({ color: '#8b8796' }), N_GRAVES);
-  graves.count = place(N_GRAVES, 0, -60, 200, 3, (x, z, i) => {
-    e.set(0, rng() * 0.6 - 0.3, (rng() - 0.5) * 0.2); q.setFromEuler(e);
+  const graves = graveModel ? new THREE.InstancedMesh(graveModel.geometry, graveModel.material, N_GRAVES)
+    : new THREE.InstancedMesh(graveGeo, new THREE.MeshLambertMaterial({ color: '#8b8796' }), N_GRAVES);
+  graves.count = place(N_GRAVES, 0, -60, 200, graveModel ? 4.5 : 3, (x, z, i) => {
+    e.set(0, graveModel ? rng() * 6 : rng() * 0.6 - 0.3, (rng() - 0.5) * 0.2); q.setFromEuler(e);
     s.set(1, 0.8 + rng() * 0.5, 1); p.set(x, -0.25, z); m.compose(p, q, s);
     graves.setMatrixAt(i, m);
   });
   scene.add(graves);
 
   // pumpkins and lantern posts just outside the walls, where the road is at ground level and outdoors
+  const pumpModel = modelForInstancing('pumpkin-patch', { height: 1.6 });
+  const postModel = modelForInstancing('lantern-post', { height: 4.8 });
   const pumpGeo = new THREE.SphereGeometry(0.8, 8, 6); pumpGeo.scale(1.2, 0.85, 1.2); pumpGeo.translate(0, 0.65, 0);
   const pumpMat = new THREE.MeshLambertMaterial({ color: '#ff7a1a', emissive: '#7a2a00' });
   const postGeo = new THREE.CylinderGeometry(0.15, 0.15, 4, 6); postGeo.translate(0, 2, 0);
   const bulbGeo = new THREE.SphereGeometry(0.45, 10, 8); bulbGeo.translate(0, 4.2, 0);
   const N_SIDE = Math.floor(track.length / 22) * 2;
-  const pumpkins = new THREE.InstancedMesh(pumpGeo, pumpMat, N_SIDE + 80);
-  const posts = new THREE.InstancedMesh(postGeo, new THREE.MeshLambertMaterial({ color: '#221a28' }), N_SIDE);
+  const pumpkins = pumpModel ? new THREE.InstancedMesh(pumpModel.geometry, pumpModel.material, N_SIDE + 80) : new THREE.InstancedMesh(pumpGeo, pumpMat, N_SIDE + 80);
+  const posts = postModel ? new THREE.InstancedMesh(postModel.geometry, postModel.material, N_SIDE)
+    : new THREE.InstancedMesh(postGeo, new THREE.MeshLambertMaterial({ color: '#221a28' }), N_SIDE);
   const bulbs = new THREE.InstancedMesh(bulbGeo, new THREE.MeshBasicMaterial({ color: '#ffd27a' }), N_SIDE);
+  bulbs.visible = !postModel; // the lantern post model has its own pumpkin lantern
   let k = 0, kp = 0;
   const pt = {};
   for (let d = 0; d < track.length - 11; d += 22) {
@@ -458,6 +472,13 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
       pivot.position.set(p.x, p.y + 10, p.z);
       pivot.rotation.y = p.heading;
       const chain = box(0.15, 2.5, 0.15, lambert('#2a2a2a')); chain.position.y = -1.25;
+      if (hasModel('chandelier')) {
+        const cm = modelMesh('chandelier', { height: 4.5, floor: false });
+        cm.position.y = -4.5;
+        pivot.add(chain, cm);
+        chandeliers.push(addMerged(pivot));
+        continue;
+      }
       const body = new THREE.Mesh(new THREE.ConeGeometry(2.2, 1.4, 8), lambert('#c9a24a', { emissive: '#3a2a00' }));
       body.position.y = -3; body.rotation.x = Math.PI;
       pivot.add(chain, body);
@@ -515,15 +536,25 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
       picMs.push(loc(0, 0, 0.09)); headMs.push(loc(0, 0.3, 0.1));
       whiteMs.push(loc(-0.28, 0.4, 0.12, 0.4), loc(0.28, 0.4, 0.12, 0.4));
     });
-    instanced(new THREE.BoxGeometry(2.6, 3.2, 0.15), lambert('#c9a24a', { emissive: '#2a1a00' }), frameMs);
-    const pics = instanced(new THREE.PlaneGeometry(2.1, 2.7), basic('#ffffff'), picMs);
+    const portrait = modelForInstancing('portrait', { height: 3.4 });
+    if (portrait) {
+      // the painted portraits; centered on the frame spot, a little off the wall
+      portrait.geometry.computeBoundingBox();
+      portrait.geometry.translate(0, -portrait.size.y / 2, 0.12 - portrait.geometry.boundingBox.min.z);
+      instanced(portrait.geometry, portrait.material, frameMs);
+    }
+    if (!portrait) instanced(new THREE.BoxGeometry(2.6, 3.2, 0.15), lambert('#c9a24a', { emissive: '#2a1a00' }), frameMs);
+    const pics = portrait ? null : instanced(new THREE.PlaneGeometry(2.1, 2.7), basic('#ffffff'), picMs);
     const picCols = ['#3a5a8a', '#7a3a5a', '#3a7a5a', '#6a5a2a'].map((c) => new THREE.Color(c));
-    for (let k = 0; k < N; k++) pics.setColorAt(k, picCols[k % 4]);
-    instanced(new THREE.CircleGeometry(0.75, 14), basic('#e8d0b0'), headMs);
-    instanced(new THREE.SphereGeometry(0.24, 8, 6), basic('#ffffff', { fog: false }), whiteMs);
-    const pupilIM = instanced(new THREE.SphereGeometry(0.12, 6, 5), basic('#111111', { fog: false }), whiteMs);
+    let pupilIM = null;
     const pupils = [];
-    bases.forEach((b, k) => { for (const ex of [-0.28, 0.28]) pupils.push({ b, ex, k }); });
+    if (!portrait) {
+      for (let k = 0; k < N; k++) pics.setColorAt(k, picCols[k % 4]);
+      instanced(new THREE.CircleGeometry(0.75, 14), basic('#e8d0b0'), headMs);
+      instanced(new THREE.SphereGeometry(0.24, 8, 6), basic('#ffffff', { fog: false }), whiteMs);
+      pupilIM = instanced(new THREE.SphereGeometry(0.12, 6, 5), basic('#111111', { fog: false }), whiteMs);
+      bases.forEach((b, k) => { for (const ex of [-0.28, 0.28]) pupils.push({ b, ex, k }); });
+    }
     // peekaboo ghosts
     const ghostMat = lambert('#f4f8ff', { emissive: '#5a6a8a' });
     const ghosts = [455, 480, 505].map((d, k) => {
@@ -532,12 +563,18 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
       const inner = at(d, s * (track.wo[i] - 0.3));
       const outer = at(d, s * (track.wo[i] + 1.8));
       const g = new THREE.Group();
-      const head = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 9), ghostMat); head.position.y = 1.2;
-      const body = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.2, 10, 1, true), ghostMat); body.rotation.x = Math.PI; body.position.y = 0.1;
-      const eye = basic('#111111');
-      for (const ex of [-0.4, 0.4]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), eye); e.position.set(ex, 1.4, 0.95); g.add(e); }
-      const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), eye); mouth.position.set(0, 0.9, 0.95); mouth.scale.set(1, 1.3, 0.5);
-      g.add(head, body, mouth);
+      if (hasModel('peekaboo-ghost')) {
+        const gm = modelMesh('peekaboo-ghost', { height: 3.6, floor: false });
+        gm.position.y = 0.6;
+        g.add(gm);
+      } else {
+        const head = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 9), ghostMat); head.position.y = 1.2;
+        const body = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.2, 10, 1, true), ghostMat); body.rotation.x = Math.PI; body.position.y = 0.1;
+        const eye = basic('#111111');
+        for (const ex of [-0.4, 0.4]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), eye); e.position.set(ex, 1.4, 0.95); g.add(e); }
+        const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), eye); mouth.position.set(0, 0.9, 0.95); mouth.scale.set(1, 1.3, 0.5);
+        g.add(head, body, mouth);
+      }
       g.rotation.y = faceIn(inner, s);
       return { g: addMerged(g), d, inner, outer, y: track.py[i] + 2.6, out: 0 };
     });
@@ -546,7 +583,7 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
       update(ctx) {
         const humans = ctx.humans;
         // eyes follow the nearest player
-        if (humans.length) {
+        if (humans.length && pupilIM) {
           pupils.forEach((e, k) => {
             let best = null, bd = Infinity;
             tmp.setFromMatrixPosition(e.b.m);
@@ -660,7 +697,11 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
     const ceyeM = basic('#ff4fd8', { fog: false });
     for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), ceyeM); e.position.set(s * 0.7, 0.5, 1.5); cuckoo.add(e); }
     const arm = box(0.5, 0.5, 6, lambert('#c9a24a')); arm.position.z = -3.5;
-    cuckoo.add(head, beak, arm);
+    if (hasModel('cuckoo')) {
+      cuckoo.clear();
+      const cm = modelMesh('cuckoo', { height: 5.5, floor: false });
+      cuckoo.add(cm, arm);
+    } else cuckoo.add(head, beak, arm);
     const holder = new THREE.Group();
     holder.position.set(C.x, cp.y + 3.5, C.z); holder.rotation.y = ang;
     const cuckooM = merge(cuckoo);
@@ -714,10 +755,16 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
     for (let d = r.from + 4; d < r.to - 2; d += 9) {
       for (const s of [-1, 1]) {
         const g = new THREE.Group();
-        const t = box(1.3, 0.9, 1.0, trunkMat); t.position.y = 0.45;
-        const b = box(1.35, 0.15, 1.05, bandMat); b.position.y = 0.7;
-        g.add(t, b);
-        props.push({ g: addMerged(g), d: d + (s > 0 ? 4 : 0), lat: s * (track.wo[track.idx(d)] + 0.25) });
+        if (hasModel('attic-props')) {
+          // the loot chest and rocking chair (hanging bulbs and all), turned to face the road
+          const am = modelMesh('attic-props', { height: 2.2, yaw: -s * Math.PI / 2 });
+          g.add(am);
+        } else {
+          const t = box(1.3, 0.9, 1.0, trunkMat); t.position.y = 0.45;
+          const b = box(1.35, 0.15, 1.05, bandMat); b.position.y = 0.7;
+          g.add(t, b);
+        }
+        props.push({ g: addMerged(g), d: d + (s > 0 ? 4 : 0), lat: s * (track.wo[track.idx(d)] + (hasModel('attic-props') ? -0.7 : 0.25)) });
       }
     }
     pieces.push({
@@ -746,8 +793,14 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
       const p = at(d, s * (track.wo[i] + 1.6));
       const top = track.py[i] + 6;
       const bottom = track.py[i] - 2; // hangs off the ridge: rooms and roads are below
-      const c = box(3, top - bottom, 3, chimMat); c.position.set(p.x, (top + bottom) / 2, p.z);
-      scene.add(c);
+      if (hasModel('chimney')) {
+        const c = modelMesh('chimney', { height: top - bottom + 2 });
+        c.position.set(p.x, bottom, p.z); c.rotation.y = p.heading;
+        scene.add(c);
+      } else {
+        const c = box(3, top - bottom, 3, chimMat); c.position.set(p.x, (top + bottom) / 2, p.z);
+        scene.add(c);
+      }
       for (let k = 0; k < 2; k++) {
         const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), smokeMat);
         scene.add(puff);
@@ -837,14 +890,18 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
     const doorM = basic('#7dff9a');
     const door = box(3, 4, 0.2, doorM); door.position.set(0, 2, 4.05);
     const island = new THREE.Mesh(new THREE.CylinderGeometry(9, 10, 0.6, 16), lambert('#3a4a30')); island.position.y = 0;
-    mz.add(island, base, roofM, door);
-    for (const s of [-1, 1]) { const col = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 6, 8), stone); col.position.set(s * 4, 3, 4.6); mz.add(col); }
+    const mausModel = modelMesh('mausoleum', { height: 13 });
+    if (mausModel) mz.add(island, mausModel, door);
+    else {
+      mz.add(island, base, roofM, door);
+      for (const s of [-1, 1]) { const col = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 6, 8), stone); col.position.set(s * 4, 3, 4.6); mz.add(col); }
+    }
     mz.position.set(px, -0.2, pz);
     const toRoad = at(1400);
     mz.rotation.y = Math.atan2(toRoad.x - px, toRoad.z - pz);
     mz.remove(door);
     door.position.applyMatrix4(new THREE.Matrix4().compose(mz.position, mz.quaternion, mz.scale)); door.rotation.y = mz.rotation.y;
-    scene.add(door);
+    if (!mausModel) scene.add(door); // the model has its own glowing doorway
     addMerged(mz);
     // will-o'-wisps over the water
     const wispMat = basic('#9adfff', { fog: false });
@@ -897,10 +954,34 @@ function buildSetPieces({ THREE, scene, track, runtime }) {
       stand.add(step);
     }
     addMerged(stand);
-    const ghosts = new THREE.InstancedMesh(ghostGeo, lambert('#f4f8ff', { emissive: '#4a5a7a' }), crowd.length);
+    const crowdModel = modelForInstancing('ghost-crowd', { height: 3.2 });
+    if (crowdModel) {
+      // benches of cheering ghosts, one per stand row every few meters, facing the road
+      crowd.length = 0;
+      const wid = Math.max(crowdModel.size.x, 3);
+      for (let row = 0; row < 3; row++) {
+        for (let d = 1640 + wid / 2; d <= 1690; d += wid + 0.4) {
+          const i = track.idx(d);
+          const p = at(d, track.wo[i] + 2.5 + row * 2.2);
+          crowd.push({ x: p.x, y: -0.25 + 0.6 + row * 1.4, z: p.z, ph: d * 0.7 + row, ry: faceIn(p, 1) });
+        }
+      }
+    }
+    const ghosts = crowdModel ? new THREE.InstancedMesh(crowdModel.geometry, crowdModel.material, crowd.length)
+      : new THREE.InstancedMesh(ghostGeo, lambert('#f4f8ff', { emissive: '#4a5a7a' }), crowd.length);
     scene.add(ghosts);
-    const mm = new THREE.Matrix4();
-    pieces.push({
+    const mm = new THREE.Matrix4(), cq = new THREE.Quaternion(), cv = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), cy = new THREE.Vector3(0, 1, 0);
+    if (crowdModel) pieces.push({
+      update(ctx) {
+        crowd.forEach((g, k) => {
+          cq.setFromAxisAngle(cy, g.ry);
+          mm.compose(cv.set(g.x, g.y + Math.abs(Math.sin(ctx.time * 3 + g.ph)) * 0.25, g.z), cq, one);
+          ghosts.setMatrixAt(k, mm);
+        });
+        ghosts.instanceMatrix.needsUpdate = true;
+      },
+    });
+    else pieces.push({
       update(ctx) {
         crowd.forEach((g, k) => {
           mm.makeTranslation(g.x, g.y + 0.6 + Math.abs(Math.sin(ctx.time * 3 + g.ph)) * 0.35, g.z);
