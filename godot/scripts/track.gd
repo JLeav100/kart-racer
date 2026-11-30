@@ -8,6 +8,7 @@ class_name Track
 extends RefCounted
 
 var def: Dictionary
+var open := false # an open curve (a shortcut branch) instead of a closed loop
 var time := 0.0 # race time, for moving road parts
 var length := 0.0
 var count := 0
@@ -21,6 +22,7 @@ var tx := PackedFloat32Array()
 var tz := PackedFloat32Array()
 var hw := PackedFloat32Array()
 var wo := PackedFloat32Array()
+var wo_l := PackedFloat32Array() # wall offset on the left side (wider where a shortcut branches off)
 var curv := PackedFloat32Array()
 var turn := PackedFloat32Array()
 var bank := PackedFloat32Array()
@@ -55,6 +57,7 @@ func _cubic(x0: float, x1: float, x2: float, x3: float, dt0: float, dt1: float, 
 	return c0 + c1 * w + c2 * w * w + c3 * w * w * w
 
 func _curve_point(t: float) -> Vector3:
+	if open: return _curve_point_open(t)
 	var l := _cp.size()
 	var p := l * t
 	var ip := int(floor(p))
@@ -76,8 +79,29 @@ func _curve_point(t: float) -> Vector3:
 		_cubic(p0.y, p1.y, p2.y, p3.y, dt0, dt1, dt2, w),
 		_cubic(p0.z, p1.z, p2.z, p3.z, dt0, dt1, dt2, w))
 
+func _curve_point_open(t: float) -> Vector3:
+	var l := _cp.size()
+	var p := (l - 1) * t
+	var ip := clampi(int(floor(p)), 0, l - 2)
+	var w := p - ip
+	var p1 := _cp[ip]
+	var p2 := _cp[ip + 1]
+	var p0 := _cp[ip - 1] if ip > 0 else p1 * 2.0 - p2
+	var p3 := _cp[ip + 2] if ip + 2 < l else p2 * 2.0 - p1
+	var dt0 := pow(p0.distance_squared_to(p1), 0.25)
+	var dt1 := pow(p1.distance_squared_to(p2), 0.25)
+	var dt2 := pow(p2.distance_squared_to(p3), 0.25)
+	if dt1 < 1e-4: dt1 = 1.0
+	if dt0 < 1e-4: dt0 = dt1
+	if dt2 < 1e-4: dt2 = dt1
+	return Vector3(
+		_cubic(p0.x, p1.x, p2.x, p3.x, dt0, dt1, dt2, w),
+		_cubic(p0.y, p1.y, p2.y, p3.y, dt0, dt1, dt2, w),
+		_cubic(p0.z, p1.z, p2.z, p3.z, dt0, dt1, dt2, w))
+
 func _init(d: Dictionary) -> void:
 	def = d
+	open = def.get("open", false)
 	var P: Array = def.points
 	var N := P.size()
 	var W := []
@@ -125,9 +149,12 @@ func _init(d: Dictionary) -> void:
 			t = (ii + (target - lengths[ii]) / seg) / divisions
 		var v := _curve_point(t)
 		px[i] = v.x; py[i] = max(0.0, v.y); pz[i] = v.z
-		var f := t * N
+		var f := t * (N - 1 if open else N)
 		var a := int(floor(f)) % N
 		var b := (a + 1) % N
+		if open:
+			a = clampi(int(floor(f)), 0, N - 1)
+			b = mini(a + 1, N - 1)
 		var s := smooth(f - floor(f))
 		hw[i] = (W[a] * (1.0 - s) + W[b] * s) / 2.0
 	for i in n:
@@ -162,8 +189,10 @@ func _init(d: Dictionary) -> void:
 			if inside:
 				indoor[i] = 1
 				roof_h[i] = z.roofH
+	wo_l.resize(n)
 	for i in n:
 		wo[i] = hw[i] + shoulder[i]
+		wo_l[i] = wo[i]
 	for g in def.get("gaps", []):
 		for dd in range(int(floor(g.from)), int(g.to) + 1):
 			gap[idx(dd)] = 1
@@ -180,7 +209,7 @@ func _init(d: Dictionary) -> void:
 		lift[i] = abs(bank[i]) * wo[i] * clampf(1.0 - py[i] / 2.0, 0, 1)
 
 	# "over": this part of the road passes above another part (a bridge / stacked deck)
-	for i in n:
+	for i in (0 if open else n):
 		for j in range(0, n, 2):
 			var along := absi(i - j)
 			if min(along, n - along) < 60: continue
@@ -199,10 +228,14 @@ func _init(d: Dictionary) -> void:
 		_buckets[key].append(i)
 
 func ring(i: int) -> int:
-	return posmod(i, count)
+	return clampi(i, 0, count - 1) if open else posmod(i, count)
 
 func wrap_dist(d: float) -> float:
-	return fposmod(d, length)
+	return clampf(d, 0.0, length) if open else fposmod(d, length)
+
+# where the wall is on one side (lateral < 0 = left)
+func wall_limit(i: int, lateral: float) -> float:
+	return wo_l[ring(i)] if lateral < 0 else wo[ring(i)]
 
 func idx(dist: float) -> int:
 	return ring(int(round(dist / spacing)))

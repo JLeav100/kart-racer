@@ -14,6 +14,7 @@ var fx: TrackFX
 var pads: Items.BoostPads
 var boxes: Items.ItemBoxes
 var items: Items
+var extras: TrackExtras
 
 var slots: Array = [null, null, null, null]
 var cpu_count := 4
@@ -74,7 +75,9 @@ func _build_world() -> void:
 	world = Node3D.new()
 	world.name = "World"
 	add_child(world)
-	track = Track.new(Creakwood.definition())
+	var def := Creakwood.definition()
+	TrackExtras.prepare(def)
+	track = Track.new(def)
 	builder = TrackBuilder.new(track, world)
 	builder.build()
 	Creakwood.decorate(builder)
@@ -83,6 +86,7 @@ func _build_world() -> void:
 	pads = Items.BoostPads.new(track, world, builder)
 	boxes = Items.ItemBoxes.new(track, world)
 	items = Items.new(track, world, builder)
+	extras = TrackExtras.new(track, world, builder)
 	base_env = _make_env()
 
 const SKY_SHADER := """
@@ -696,6 +700,7 @@ func start_race() -> void:
 		b.mesh.visible = true
 	fx.reset()
 	items.reset()
+	extras.reset()
 	order = karts.duplicate()
 	order.sort_custom(func(a, b): return a.progress > b.progress)
 	for i in order.size(): order[i].place = i + 1
@@ -743,7 +748,10 @@ func step_race(dt: float) -> void:
 		if fx.is_carried(k): continue
 		var ctl: Dictionary
 		# a player whose controller drops out mid-race is driven by the computer until the finish
-		if k.is_human and not k.finished and test.has("assistbots"):
+		var sc_ctl = null
+		if (not k.is_human or test.has("botplayers") or k.finished or (k.is_human and k.branch != null and k.assist)):
+			sc_ctl = extras.ai_control(k, race_time)
+		if k.is_human and not k.finished and test.has("assistbots") and k.branch == null:
 			ctl = AI.assist_control(k, track, {steer = 0.0, gas = 1.0, brake = 0.0, drift = test.has("holddrift"), item = false})
 		elif k.is_human and not k.finished and not test.has("botplayers") and not input.dropped(k.device_id):
 			var raw := input.state(k.device_id)
@@ -751,22 +759,33 @@ func step_race(dt: float) -> void:
 			k.aim = raw.aim_y if abs(raw.aim_y) > 0.5 else 0.0
 			ctl = AI.assist_control(k, track, r) if k.assist else r
 		else:
-			ctl = AI.cpu_control(k, track, race_time, dt)
+			ctl = AI.cpu_control(k, track, race_time, dt) if sc_ctl == null else sc_ctl
 			if not k.is_human:
 				# catch-up help: computer racers ease off when far ahead of the players and push when far behind
 				var ref: float = k.rival.progress if k.rival != null else best_human
 				var ahead: float = k.progress - ref
 				var sk: Dictionary = k.skill if not k.skill.is_empty() else AI.SKILLS.pup
 				k.speed_scale = k.base_scale * clampf(1.0 - ahead * 0.0011, sk.catch[0], sk.catch[1])
-		if can_drive and k.item != null and not k.finished:
-			var wants: bool = (ctl.item and not k.item_prev) if (k.is_human and not test.has("botplayers")) else items.cpu_wants(k, self)
-			if wants: items.use(k, self)
+		if can_drive and k.item != null and not k.finished and k.branch == null:
+			var wants: bool
+			if k.is_human and not test.has("botplayers") and not test.has("assistbots"):
+				if Items.DROPPABLE.has(k.item):
+					# hold to trail it behind you as a guard, let go to drop it
+					wants = k.item_prev and not ctl.item
+					k.item_held = ctl.item
+				else:
+					wants = ctl.item and not k.item_prev
+			else:
+				wants = items.cpu_wants(k, self)
+			if wants and items.use(k, self) and k.item != null: k.ai_hold = 0
+		elif k.item == null: k.item_held = false
 		k.item_prev = ctl.item
 		k.update(dt, track, ctl, can_drive)
 		pads.check(k)
 	fx.step(dt, race_time, karts)
 	items.step(dt, self)
 	collide_karts()
+	extras.step(dt, self)
 	if can_drive: _slipstreams(dt)
 	boxes.update(dt, race_time, karts, func(k): return items.roll(k, self), func(k): if k.is_human: sfx.play("pickup", k))
 	for k in karts:
@@ -856,7 +875,7 @@ func _slipstreams(dt: float) -> void:
 			a.draft_time += dt
 			if a.draft_time >= 1.0:
 				a.give_boost(1.0)
-				a.events.append("msg:Slipstream!")
+				a.events.append("slipstream")
 				a.draft_time = -2.0 # a short wait before the next one
 		elif a.draft_time < 0: a.draft_time = min(0.0, a.draft_time + dt)
 		else: a.draft_time = max(0.0, a.draft_time - dt * 2)
@@ -928,8 +947,14 @@ func handle_events() -> void:
 					"blocked": sfx.play("blocked", k); flash(k, "Shield saved you!", 1.4)
 					"shield": sfx.play("shield", k)
 					"roar": sfx.play("roar", k)
-					"use:oil": sfx.play("oil", k)
+					"use:oil", "use:eggs", "use:weed": sfx.play("oil", k)
+					"use:bat", "use:chicken": sfx.play("lasso", k)
+					"use:hands": sfx.play("roar", k, 0.5)
+					"use:ghost": sfx.play("wisp", k); sfx.play("shield", k, 0.6)
 					"sputter": sfx.play("bonk", k, 0.5); input.rumble(k.device_id, 0.4, 0.2, 300)
+					"slipstream": flash(k, "Slipstream!", 0.7)
+					"candy": sfx.play("pickup", k, 0.45)
+					"shortcut": flash(k, "Mausoleum Run!", 1.0)
 					_:
 						if e.begins_with("msg:"): flash(k, e.substr(4), 1.3)
 						elif e.begins_with("spark"):
@@ -1145,6 +1170,7 @@ func _process(delta: float) -> void:
 		for i in humans.size(): update_cam(i, humans[i], dt)
 		fx.animate(dt, time, race_time, humans, karts)
 		items.animate(dt, time)
+		extras.animate(dt, time, race_time)
 		builder.animate_dynamic()
 		if state == "race": sfx.update_engines()
 	handle_events()
@@ -1165,6 +1191,10 @@ func _run_autotest() -> void:
 			whl = (i * 3 + int(test.get("whl", "0"))) % Roster.WHEELS.size(), row = i % 4, assist = test.has("assist"), ready = false}
 	cpu_count = int(test.get("cpus", "4"))
 	if test.has("level"): cpu_level = maxi(0, AI.SKILL_ORDER.find(test.level))
+	if mode == "icons":
+		await _render_icons(test.get("out", "res://icons"))
+		get_tree().quit()
+		return
 	if mode == "lobby":
 		for i in np: refresh_lobby_kart(i)
 		await _wait(1.0)
@@ -1227,6 +1257,40 @@ func _run_autotest() -> void:
 				await get_tree().process_frame
 				await _shot(shots, "tour_%s" % spot)
 			break
+		if test.has("demo") and race_time > float(test.demo) and not has_meta("demo_done"):
+			# drop every new item right in front of player 1 for a screenshot
+			set_meta("demo_done", true)
+			var me: Kart = humans[0]
+			me.aim = 1.0
+			items.drop_weed(me)
+			items.drop_egg(me)
+			items.throw_bat(me)
+			items.zombie_hands(me, self, me.progress + 26)
+			for o in karts:
+				if o != me and o.progress < me.progress: items.chicken_bomb(o, self); break
+			me.ghost_time = 4.0; me.ghostly_time = 4.0
+			me.item = "eggs"; me.item_count = 2; me.item_held = true
+		if test.has("btour") and race_time > 0 and extras.sc != null:
+			# screenshots along the shortcut
+			var br: Track = extras.sc.track
+			extras.sealed = false
+			for spot in test.btour.split(","):
+				for n in 90:
+					var k: Kart = humans[0]
+					var p := br.point_at(float(spot) - 8, 0)
+					if n == 0:
+						k.x = p.x; k.z = p.z; k.heading = p.heading; k.speed = 0
+						k.branch = br
+						k.branch_info = {from = extras.sc.def.from, to = extras.sc.def.to, open_until = extras.sc.def.open_until, open_last = extras.sc.def.open_last}
+						k.b_index = br.idx(float(spot) - 8); k.b_dist = float(spot) - 8
+					k.speed = 0; k.x = p.x; k.z = p.z; k.heading = p.heading
+					step_race(STEP)
+					for kk in karts: kk.model.sync(kk, STEP, time)
+					update_cam(0, k, STEP if n > 0 else 1.0)
+				extras.animate(0.5, time, race_time)
+				await get_tree().process_frame
+				await _shot(shots, "btour_%s" % spot)
+			break
 		if test.has("teleport") and race_time > 0 and not has_meta("tp"):
 			set_meta("tp", true)
 			for k in humans: k.move_to(track, float(test.teleport), 0)
@@ -1236,6 +1300,82 @@ func _run_autotest() -> void:
 		print("  %s %s place=%d lap=%d progress=%.0f finished=%s time=%.1f" % ["P" if k.is_human else "C", k.character.name, k.place, k.lap, k.progress, k.finished, k.finish_time])
 	if shots != "": await _shot(shots, "final")
 	get_tree().quit()
+
+# Render item icons for the HUD from the in-game models (same grey studio look as the Meshy icons).
+func _render_icons(out: String) -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(384, 384)
+	vp.own_world_3d = true
+	vp.transparent_bg = false
+	vp.msaa_3d = Viewport.MSAA_4X
+	add_child(vp)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#d2d2d4")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 0.7
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var cam := Camera3D.new()
+	cam.environment = env
+	cam.fov = 30
+	vp.add_child(cam)
+	var sun := DirectionalLight3D.new()
+	sun.light_energy = 1.3
+	sun.look_at_from_position(Vector3(3, 6, 4), Vector3.ZERO, Vector3.UP)
+	vp.add_child(sun)
+	var makers := {
+		"tumbleweed": func(): return Items._weed_node(),
+		"zombie-hands": func():
+			var n := Node3D.new()
+			for i in 3:
+				var h := Items._hand_node()
+				h.position = Vector3((i - 1) * 0.9, -0.4 * abs(i - 1), 0)
+				h.rotation.z = (1 - i) * 0.25
+				n.add_child(h)
+			return n,
+		"dino-eggs": func():
+			var n := Node3D.new()
+			for i in 3:
+				var egg := MeshInstance3D.new()
+				var sm := SphereMesh.new()
+				sm.radius = 0.45; sm.height = 1.2
+				egg.mesh = sm
+				egg.material_override = TrackBuilder.lit(Color("#f3ead2"))
+				egg.position = Vector3((i - 1) * 0.85, 0.6 + (0.25 if i == 1 else 0.0), (0.0 if i == 1 else 0.3))
+				n.add_child(egg)
+				for j in 4:
+					var spot := MeshInstance3D.new()
+					var ss := SphereMesh.new()
+					ss.radius = 0.11; ss.height = 0.22
+					spot.mesh = ss
+					spot.material_override = TrackBuilder.lit(Color("#5fb04a"))
+					var a := j * 1.6 + i
+					spot.position = egg.position + Vector3(cos(a) * 0.38, -0.2 + (j % 3) * 0.25, sin(a) * 0.38 + 0.12)
+					n.add_child(spot)
+			return n,
+	}
+	for id in makers:
+		var node: Node3D = makers[id].call()
+		vp.add_child(node)
+		var box := AABB()
+		var first := true
+		for m in node.find_children("*", "MeshInstance3D", true, false):
+			var bb: AABB = (m as MeshInstance3D).global_transform * (m as MeshInstance3D).get_aabb()
+			box = bb if first else box.merge(bb)
+			first = false
+		var c := box.get_center()
+		var r := box.size.length() * 0.5
+		cam.position = c + Vector3(0.5, 0.45, 1).normalized() * r / tan(deg_to_rad(15)) * 1.05
+		cam.look_at(c)
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var img := vp.get_texture().get_image()
+		img.save_jpg(ProjectSettings.globalize_path(out.path_join(id + ".jpg")), 0.9)
+		node.queue_free()
+		await get_tree().process_frame
+	vp.queue_free()
 
 func _wait(s: float) -> void:
 	var end := time + s

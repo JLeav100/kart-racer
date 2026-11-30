@@ -16,7 +16,7 @@ const DRIFT_TIERS = [
 # sharply as when slow, so tight corners need a drift or a touch of brake. Drifting keeps its full turn.
 const HIGH_SPEED_FADE := 0.58
 const CANDY_MAX := 10
-const CANDY_SPEED := 0.006 # top speed +0.6% per candy
+const CANDY_SPEED := 0.004 # top speed +0.4% per candy
 const NO_INPUT = {steer = 0.0, gas = 0.0, brake = 0.0, drift = false, item = false}
 
 var name := ""
@@ -158,6 +158,7 @@ func move_to(track: Track, prog: float, lateral: float) -> void:
 	ground_y = p.y; ground_ok = true
 	y = 0; vy = 0; lat = 0; air_time = 0
 	drifting = false
+	branch = null
 	progress = prog
 	ramp_prev = pr.dist; last_good = pr.dist
 
@@ -280,10 +281,14 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	follow_ground(track, dt)
 
 # Height: flies with gravity and lands on the road. When the road drops away faster than gravity pulls, you get air.
-func follow_ground(track: Track, dt: float) -> void:
-	var g := track.ground_at(track_dist, track_lateral)
+func follow_ground(main: Track, dt: float) -> void:
+	var track: Track = branch if branch != null else main
+	var g_dist: float = b_dist if branch != null else track_dist
+	var g_lat: float = b_lat if branch != null else track_lateral
+	var g_idx: int = b_index if branch != null else track_index
+	var g := track.ground_at(g_dist, g_lat)
 	var hole := not is_finite(g)
-	if hole: g = track.center_y(track_dist)
+	if hole: g = track.center_y(g_dist)
 	var gv := (g - ground_y) / dt if ground_ok else 0.0
 	var ab := ground_y + y + vy * dt
 	vy -= 22 * dt
@@ -296,18 +301,21 @@ func follow_ground(track: Track, dt: float) -> void:
 		air_time = 0
 	else:
 		air_time += dt
-	var i := track.ring(track_index)
+	var i := track.ring(g_idx)
 	var fdot := sin(heading) * track.tx[i] + cos(heading) * track.tz[i]
 	var slp := track.slope[i]
-	var side := (track.ground_at(track_dist, track_lateral + 1) - track.ground_at(track_dist, track_lateral - 1)) / 2.0
+	var side := (track.ground_at(g_dist, g_lat + 1) - track.ground_at(g_dist, g_lat - 1)) / 2.0
 	if y < 0.3 and is_finite(side):
 		pitch = -atan(slp * fdot)
 		roll = -atan(side * fdot)
 
 func collide_with_track(track: Track) -> void:
+	if branch != null:
+		_collide_branch(track)
+		return
 	var p := track.project(x, z, track_index)
 	track_index = p.index
-	var lim: float = track.wall_offset_at(p.index) - stats.radius
+	var lim: float = track.wall_limit(p.index, p.lateral) - stats.radius
 	var plat: float = p.lateral
 	if abs(plat) > lim:
 		var sgn := signf(plat)
@@ -340,6 +348,52 @@ func collide_with_track(track: Track) -> void:
 	if dd < -track.length / 2: dd += track.length
 	progress += dd
 	track_dist = p.dist
+	facing_dot = sin(heading) * p.tx + cos(heading) * p.tz
+
+# Bounce off a wall at sideways offset plat beyond lim (n = the road's sideways direction there).
+func _wall_bounce(nx: float, nz: float) -> void:
+	var vn := vx * nx + vz * nz
+	if vn > 0:
+		vx -= nx * vn * 1.3; vz -= nz * vn * 1.3
+		var sh := sin(heading)
+		var ch := cos(heading)
+		speed = (vx * sh + vz * ch) * 0.95
+		lat = -vx * ch + vz * sh
+		if vn > 5:
+			speed *= 0.85
+			events.append("bonk")
+
+# On a shortcut branch: the branch's own fences and mud, and progress counted along the main road.
+var branch_info: Dictionary = {} # {from, to, open_side_until, open_side_after} from the shortcut
+func _collide_branch(main: Track) -> void:
+	var br: Track = branch
+	var p := br.project(x, z, b_index)
+	b_index = p.index
+	var plat: float = p.lateral
+	var lim: float = br.wall_offset_at(p.index) - stats.radius
+	# in the Y-junctions the side facing the main road is open
+	var open_side: bool = plat > 0 and (p.dist < branch_info.get("open_until", 0.0) or p.dist > br.length - branch_info.get("open_last", 0.0))
+	if abs(plat) > lim and not open_side:
+		var sgn := signf(plat)
+		var ov: float = abs(plat) - lim
+		var nx: float = -p.tz * sgn
+		var nz: float = p.tx * sgn
+		x -= nx * ov; z -= nz * ov
+		_wall_bounce(nx, nz)
+		plat = sgn * lim
+	b_lat = plat
+	b_dist = p.dist
+	offroad = abs(plat) > br.half_width_at(p.index) + br.curb_width * 0.6
+	var f: float = clampf(b_dist / br.length, 0.0, 1.0)
+	var md: float = branch_info.from + f * (branch_info.to - branch_info.from)
+	var dd: float = md - track_dist
+	if dd > main.length / 2: dd -= main.length
+	if dd < -main.length / 2: dd += main.length
+	progress += dd
+	track_dist = main.wrap_dist(md)
+	var mp := main.project(x, z, main.idx(track_dist))
+	track_index = main.idx(track_dist)
+	track_lateral = mp.lateral
 	facing_dot = sin(heading) * p.tx + cos(heading) * p.tz
 
 func world_pos() -> Vector3:

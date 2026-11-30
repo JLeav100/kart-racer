@@ -68,6 +68,8 @@ func _draw() -> void:
 		var c := _to_map(sl.x, sl.z)
 		draw_circle(c, 3.5, Color("#120a1e"))
 		draw_arc(c, 3.5, 0, TAU, 12, Color("#b48cff"), 1.5, true)
+	for mk in game.items.map_marks():
+		draw_circle(_to_map(mk.x, mk.z), mk.r, mk.color)
 	for k in game.karts:
 		if not k.is_human: _dot(k, 3.5, k.character.color, 1.5)
 	for k in game.karts:

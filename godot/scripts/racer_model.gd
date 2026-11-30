@@ -196,6 +196,36 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 		tag.layers = 1 << (TAG_LAYER_BASE + player_index)
 		root.add_child(tag)
 
+var _see_through := 0.0
+var _trail: Node3D = null
+var _trail_id = null
+
+func _make_trail(id: String) -> Node3D:
+	var n: Node3D
+	match id:
+		"weed":
+			n = Items._weed_node()
+			n.scale = Vector3.ONE * 0.6
+		"eggs":
+			n = Node3D.new()
+			var egg := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.32; sm.height = 0.85
+			egg.mesh = sm
+			egg.material_override = TrackBuilder.lit(Color("#f3ead2"))
+			egg.position.y = 0.42
+			n.add_child(egg)
+		_:
+			n = Node3D.new()
+			var blob := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.7; cm.bottom_radius = 0.7; cm.height = 0.12
+			blob.mesh = cm
+			blob.material_override = TrackBuilder.lit(Color("#2a1840"), {roughness = 0.05, metallic = 0.5})
+			blob.position.y = 0.4
+			n.add_child(blob)
+	return n
+
 # Each engine has its own boost flame color.
 func set_flame(color: Color) -> void:
 	var m := _flame_mat.duplicate() as StandardMaterial3D
@@ -247,5 +277,24 @@ func sync(k: Kart, dt: float, time: float) -> void:
 	if shield.visible:
 		_shield_mat.albedo_color.a = 0.1 + sin(time * 10) * 0.04
 		if emblem != null: emblem.rotation.y = time * 2.5
-	# blink while in ghost mode after a rescue
-	body.visible = not (k.ghost_time > 0) or int(floor(time * 12)) % 2 == 0
+	# blink while in ghost mode after a rescue; the Ghost Mode item makes you see-through instead
+	body.visible = not (k.ghost_time > 0 and k.ghostly_time <= 0) or int(floor(time * 12)) % 2 == 0
+	var see_through: float = 0.6 + sin(time * 6) * 0.1 if k.ghostly_time > 0 else 0.0
+	if see_through != _see_through:
+		_see_through = see_through
+		for n in body.find_children("*", "GeometryInstance3D", true, false):
+			(n as GeometryInstance3D).transparency = see_through
+	# an item held behind you as a guard
+	var want_trail = k.item if k.item_held else null
+	if want_trail != _trail_id:
+		if _trail != null: _trail.queue_free()
+		_trail = null
+		_trail_id = want_trail
+		if want_trail != null:
+			_trail = _make_trail(want_trail)
+			root.add_child(_trail)
+	if _trail != null:
+		_trail.position = Vector3(0, 0.1 + sin(time * 8) * 0.08, -2.2)
+	# Frankie's Bolt: big and crackling
+	var big: float = 1.35 if k.bolt_time > 0 else 1.0
+	root.scale = root.scale.lerp(Vector3.ONE * big, min(1.0, 8 * dt))
