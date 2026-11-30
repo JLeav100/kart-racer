@@ -710,7 +710,7 @@ func start_race() -> void:
 	sfx.stop_music()
 	sfx.set_paused(false)
 	sfx.set_screens(humans)
-	sfx.start_engines(humans)
+	sfx.start_engines(humans, karts, track)
 	_build_huds()
 	_apply_quality()
 	_layout_views()
@@ -943,7 +943,7 @@ func handle_events() -> void:
 					"bonk": sfx.play("bonk", k); input.rumble(k.device_id, 0.8, 0.4, 150)
 					"bump": sfx.play("bump", k, 0.7); input.rumble(k.device_id, 0.5, 0.3, 100)
 					"land": sfx.play("land", k); input.rumble(k.device_id, 0.6, 0.3, 120)
-					"launch": sfx.play("spring", k); sfx.play("boost", k, 0.6); input.rumble(k.device_id, 0.3, 0.6, 200)
+					"launch": sfx.play("launch", k); input.rumble(k.device_id, 0.3, 0.6, 200)
 					"wisp": sfx.play("wisp", k)
 					"rescue": sfx.play("rescue", k)
 					"slip": sfx.play("slip", k); input.rumble(k.device_id, 0.7, 0.5, 400)
@@ -955,18 +955,18 @@ func handle_events() -> void:
 					"blocked": sfx.play("blocked", k)
 					"shield": sfx.play("shield", k)
 					"roar": sfx.play("roar", k)
-					"use:oil", "use:eggs", "use:weed": sfx.play("oil", k)
-					"use:bat", "use:chicken": sfx.play("lasso", k)
-					"use:hands": sfx.play("roar", k, 0.5)
-					"use:ghost": sfx.play("wisp", k); sfx.play("shield", k, 0.6)
-					"sputter": sfx.play("bonk", k, 0.5); input.rumble(k.device_id, 0.4, 0.2, 300)
-					"candy": sfx.play("pickup", k, 0.45)
+					"use:oil", "use:eggs", "use:weed", "use:bat", "use:chicken", "use:hands", "use:ghost": sfx.use_item(e.substr(4), k)
+					"sputter": sfx.play("sputter", k); input.rumble(k.device_id, 0.4, 0.2, 300)
+					"candy": sfx.play("candy", k)
 					_:
 						if e.begins_with("msg:"):
 							if e.substr(4) in HINTS: flash(k, e.substr(4), 1.3)
 						elif e.begins_with("spark"):
 							sfx.play(e, k)
 							input.rumble(k.device_id, 0.1, 0.4, 60)
+		else:
+			# computer racers: players driving near them hear it
+			for e in k.events: sfx.kart_event(e, k)
 		k.events.clear()
 
 func update_hud(dt: float) -> void:

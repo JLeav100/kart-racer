@@ -1,0 +1,26 @@
+# Leavitt Lanes sound (Godot)
+
+All sound effects are public-domain (CC0) recordings from [Freesound](https://freesound.org), edited for the game:
+trimmed, layered, filtered and leveled. A few sounds are made from noise by a script (wind, tires on road/wood/dirt)
+and the countdown beeps are synthesized. The music is CC0 from OpenGameArt. Every source is listed in `/CREDITS.md`.
+
+## How the mix works (`scripts/sfx.gd`)
+
+| Bus | What goes there |
+| --- | --- |
+| Master | hard limiter (-0.8 dB), so four players at once never crackle |
+| Music | ducks a few dB under big moments: GO, laps, finish, T-Rex |
+| UI | menu clicks and the countdown |
+| Amb | background bed for where most players are: night wind and crickets outside, the creaky house indoors, the crypt drone on the Mausoleum Run, plus owls, crows, thunder, creaks and drips now and then |
+| World | gentle "glue" compressor; every player bus feeds it |
+| P1-P4 | one per split-screen player: room echo that follows where that player is (ballroom, gallery, attic, crypt, outside), then panned to their side of the TV |
+
+Your own kart has layers that follow the driving: engine on throttle / off throttle, tires (road, wood planks, dirt),
+drift skid, wind at speed and the boost roar. The three closest other racers are heard through your bus by distance,
+with a little Doppler as they pass. Computer racers' crashes and items are heard by players near them.
+
+## Swapping a sound
+
+Put a CC0 (or family-made) `.ogg` in `audio/sfx/` with the same name, and add it to `/CREDITS.md`. Loops (engines,
+tires, wind, skid, beds) must loop cleanly. `SOUNDS` in `sfx.gd` maps game events to files; several files per
+event are picked at random.
