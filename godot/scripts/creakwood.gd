@@ -783,15 +783,19 @@ static func set_pieces(b: TrackBuilder) -> Array:
 	var pond := cyl(pond_r, pond_r, 0.1, 48, lit.call(Color("#1c3a3a"), {emission = Color("#0a2a2a"), roughness = 0.05, metallic = 0.3}))
 	pond.position = Vector3(best.x, -0.2, best.y)
 	root.add_child(pond)
+	# the approved Meshy mausoleum, big and on the pond's edge nearest the road so you pass right by it
 	var mz := Node3D.new()
-	var island := cyl(9, 10, 0.6, 24, lit.call(Color("#3a4a30")))
+	var to_road := track.point_at(1392)
+	var mpos := best
+	var step := Vector2(to_road.x - best.x, to_road.z - best.y).normalized()
+	while track.clearance(mpos.x + step.x, mpos.y + step.y) > 17.0: mpos += step
+	var island := cyl(12, 13, 0.6, 24, lit.call(Color("#3a4a30")))
 	mz.add_child(island)
-	var maus := Models.model_node("mausoleum", {height = 13.0})
+	var maus := Models.model_node("mausoleum", {height = 22.0})
 	if maus != null: mz.add_child(maus)
-	mz.add_child(omni(Color("#7dff9a"), 3.0, 16.0, Vector3(0, 3, 6)))
-	mz.position = Vector3(best.x, -0.2, best.y)
-	var to_road := track.point_at(1400)
-	mz.rotation.y = atan2(to_road.x - best.x, to_road.z - best.y)
+	mz.add_child(omni(Color("#7dff9a"), 4.0, 24.0, Vector3(0, 5, 9)))
+	mz.position = Vector3(mpos.x, -0.2, mpos.y)
+	mz.rotation.y = atan2(to_road.x - mpos.x, to_road.z - mpos.y)
 	root.add_child(mz)
 	var wisp_mat := art_mat("res://textures/wisp.png", 0.7, true)
 	wisp_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
