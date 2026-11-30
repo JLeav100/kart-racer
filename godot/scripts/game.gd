@@ -447,7 +447,7 @@ func update_lobby(dt: float) -> void:
 	draw_lobby(all_ready)
 
 func draw_lobby(all_ready: bool) -> void:
-	var sig := str(slots) + str(cpu_count) + str(all_ready) + str(int(ceil(start_timer))) + str(get_viewport().get_visible_rect().size)
+	var sig := str(slots) + str(cpu_count) + str(cpu_level) + str(all_ready) + str(int(ceil(start_timer))) + str(get_viewport().get_visible_rect().size)
 	for s in slots:
 		if s != null: sig += input.label(s.device_id)
 	if sig == lobby_sig: return
@@ -523,16 +523,16 @@ func _choice_line(text: String, active: bool, size: int, pc: Color, title := fal
 func _stat_bars(b: Dictionary, em: float, pc: Color) -> Control:
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", int(em * 0.5))
+	grid.add_theme_constant_override("h_separation", int(em * 0.35))
 	grid.add_theme_constant_override("v_separation", int(em * 0.1))
 	for key in Roster.STAT_KEYS:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", int(em * 0.25))
-		var l := Hud.label(Roster.STAT_NAMES[key], int(em * 0.55), Color(1, 1, 1, 0.85), false, 0)
-		l.custom_minimum_size.x = em * 3.4
+		var l := Hud.label(Roster.STAT_NAMES[key], int(em * 0.5), Color(1, 1, 1, 0.85), false, 0)
+		l.custom_minimum_size.x = em * 2.9
 		hb.add_child(l)
 		var bar := Control.new()
-		bar.custom_minimum_size = Vector2(em * 3.0, em * 0.45)
+		bar.custom_minimum_size = Vector2(em * 2.3, em * 0.42)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var val: int = b[key]
 		var col := pc.lightened(0.15)
@@ -749,9 +749,13 @@ func step_race(dt: float) -> void:
 		var ctl: Dictionary
 		# a player whose controller drops out mid-race is driven by the computer until the finish
 		var sc_ctl = null
-		if (not k.is_human or test.has("botplayers") or k.finished or (k.is_human and k.branch != null and k.assist)):
+		var helper_on_branch: bool = k.is_human and k.branch != null and (k.assist or test.has("assistbots"))
+		if not k.is_human or test.has("botplayers") or k.finished or helper_on_branch:
 			sc_ctl = extras.ai_control(k, race_time)
-		if k.is_human and not k.finished and test.has("assistbots") and k.branch == null:
+		if helper_on_branch and sc_ctl != null:
+			ctl = sc_ctl
+			if not test.has("assistbots") and not input.dropped(k.device_id): ctl.item = input.state(k.device_id).item
+		elif k.is_human and not k.finished and test.has("assistbots"):
 			ctl = AI.assist_control(k, track, {steer = 0.0, gas = 1.0, brake = 0.0, drift = test.has("holddrift"), item = false})
 		elif k.is_human and not k.finished and not test.has("botplayers") and not input.dropped(k.device_id):
 			var raw := input.state(k.device_id)
@@ -779,6 +783,7 @@ func step_race(dt: float) -> void:
 				wants = items.cpu_wants(k, self)
 			if wants and items.use(k, self) and k.item != null: k.ai_hold = 0
 		elif k.item == null: k.item_held = false
+		elif k.branch != null and k.is_human and ctl.item and not k.item_prev: k.events.append("msg:No items in the crypt!")
 		k.item_prev = ctl.item
 		k.update(dt, track, ctl, can_drive)
 		pads.check(k)
@@ -1190,6 +1195,10 @@ func _run_autotest() -> void:
 		slots[i] = {device_id = "t%d" % i, char = (i * 3) % Roster.CHARACTERS.size(), veh = i % 3, eng = (i + int(test.get("eng", "0"))) % Roster.ENGINES.size(),
 			whl = (i * 3 + int(test.get("whl", "0"))) % Roster.WHEELS.size(), row = i % 4, assist = test.has("assist"), ready = false}
 	cpu_count = int(test.get("cpus", "4"))
+	if test.has("veh"):
+		for i in np: slots[i].veh = int(test.veh)
+	if test.has("char"):
+		for i in np: slots[i].char = int(test.char)
 	if test.has("level"): cpu_level = maxi(0, AI.SKILL_ORDER.find(test.level))
 	if mode == "icons":
 		await _render_icons(test.get("out", "res://icons"))
@@ -1281,7 +1290,7 @@ func _run_autotest() -> void:
 					if n == 0:
 						k.x = p.x; k.z = p.z; k.heading = p.heading; k.speed = 0
 						k.branch = br
-						k.branch_info = {from = extras.sc.def.from, to = extras.sc.def.to, open_until = extras.sc.def.open_until, open_last = extras.sc.def.open_last}
+						k.branch_info = extras.info()
 						k.b_index = br.idx(float(spot) - 8); k.b_dist = float(spot) - 8
 					k.speed = 0; k.x = p.x; k.z = p.z; k.heading = p.heading
 					step_race(STEP)

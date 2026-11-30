@@ -173,7 +173,7 @@ func refresh(dt: float, game) -> void:
 		var info: Dictionary = Items.ITEMS[k.item]
 		item_icon.texture = Roster.portrait(info.icon)
 		item_name.text = info.name + (" ×%d" % k.item_count if k.item_count > 1 else "")
-		if k.item_held: item_name.text = "Guarding! Let go to drop"
+		if k.item_held: item_name.text = "Guarding%s! Let go to drop" % (" (×%d)" % k.item_count if k.item_count > 1 else "")
 		var far: bool = k.item == "lasso" and game.items.lasso_target(k, game) == null
 		item_icon.modulate = Color(1, 1, 1, 0.35) if far else Color.WHITE
 	else:

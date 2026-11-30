@@ -48,7 +48,7 @@ const ENGINES = [
 	{id = "putt", name = "Putt-Putt", desc = "Nice and even", bars = {}, flame = Color("#ffb347")},
 	{id = "rocket", name = "Rocket Engine", desc = "Huge top speed, slow to get going", bars = {speed = 3, accel = -3, weight = 1}, flame = Color("#ff5a2a")},
 	{id = "zippy", name = "Zippy Twin", desc = "Jumps off the line", bars = {accel = 3, speed = -2, weight = -1}, flame = Color("#5dff8a")},
-	{id = "drift", name = "Drift Pipes", desc = "Drift sparks come faster", bars = {drift = 3, handling = 1, speed = -1, accel = -2}, flame = Color("#d64fff")},
+	{id = "drift", name = "Drift Pipes", desc = "Drift sparks come faster", bars = {drift = 3, handling = 1, speed = -1, accel = -1}, flame = Color("#d64fff")},
 ]
 
 const WHEELS = [
@@ -84,11 +84,11 @@ static func bars(char_i: int, veh_i: int, eng_i: int, whl_i: int) -> Dictionary:
 # Turn the bars into driving numbers (bar 5 = the old Go-Kart).
 static func stats_from(veh_i: int, b: Dictionary) -> Dictionary:
 	var st: Dictionary = VEHICLES[veh_i].stats.duplicate()
-	st.maxSpeed = 26.6 + 0.34 * b.speed
-	st.accel = 12.0 + 1.1 * b.accel
-	st.turn = 1.95 + 0.06 * b.handling
+	st.maxSpeed = 27.55 + 0.15 * b.speed
+	st.accel = 11.0 + 1.3 * b.accel
+	st.turn = 1.85 + 0.08 * b.handling
 	st.grip = 5.0 + 0.8 * b.handling
-	st.drift = 0.85 + 0.03 * b.drift
+	st.drift = 0.82 + 0.04 * b.drift
 	st.mass = 0.6 + 0.08 * b.weight
 	st.offroad = 0.32 + 0.055 * b.offroad
 	return st

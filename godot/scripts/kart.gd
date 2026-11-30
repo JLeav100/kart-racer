@@ -244,7 +244,7 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	if drifting and (not ctl.drift or speed < 7):
 		var tier := drift_tier()
 		drifting = false
-		if tier > 0 and speed >= 7: give_boost(DRIFT_TIERS[tier].boost)
+		if tier > 0 and speed >= 7: give_boost(DRIFT_TIERS[tier].boost * stats.drift)
 
 	# --- steering ---
 	var abs_s: float = abs(speed)
@@ -384,8 +384,14 @@ func _collide_branch(main: Track) -> void:
 	b_lat = plat
 	b_dist = p.dist
 	offroad = abs(plat) > br.half_width_at(p.index) + br.curb_width * 0.6
-	var f: float = clampf(b_dist / br.length, 0.0, 1.0)
-	var md: float = branch_info.from + f * (branch_info.to - branch_info.from)
+	var md: float
+	if branch_info.has("map"):
+		var mp_arr: PackedFloat32Array = branch_info.map
+		var fi: float = clampf(b_dist / br.spacing, 0.0, mp_arr.size() - 1.001)
+		var i0 := int(fi)
+		md = lerpf(mp_arr[i0], mp_arr[i0 + 1], fi - i0)
+	else:
+		md = branch_info.from + clampf(b_dist / br.length, 0.0, 1.0) * (branch_info.to - branch_info.from)
 	var dd: float = md - track_dist
 	if dd > main.length / 2: dd -= main.length
 	if dd < -main.length / 2: dd += main.length

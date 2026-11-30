@@ -402,7 +402,7 @@ func cpu_wants(k: Kart, race) -> bool:
 	var smart: int = k.skill.get("items", 0) if not k.skill.is_empty() else 0
 	k.item_held = smart >= 1 and DROPPABLE.has(k.item)
 	if h < 0.8: return false
-	if h > 12 and (k.item == "lasso" or k.item == "swap") and not can_target(ahead(k, race), race):
+	if h > 12 and (k.item in ["lasso", "swap", "chicken"]) and not can_target(ahead(k, race), race):
 		k.item = null
 		return false
 	match k.item:

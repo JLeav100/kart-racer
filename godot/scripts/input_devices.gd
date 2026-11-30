@@ -63,7 +63,7 @@ func poll() -> void:
 		s.right = btn.call(JOY_BUTTON_DPAD_RIGHT) or ax > 0.6
 		s.up = btn.call(JOY_BUTTON_DPAD_UP) or ay < -0.6
 		s.down = btn.call(JOY_BUTTON_DPAD_DOWN) or ay > 0.6
-		s.aim_y = -ay if abs(ay) > 0.5 else 0.0
+		s.aim_y = -ay if (abs(ay) > 0.7 and abs(ay) > abs(ax) * 1.2) else 0.0
 		s.steer = clampf(ax + (1.0 if btn.call(JOY_BUTTON_DPAD_RIGHT) else 0.0) - (1.0 if btn.call(JOY_BUTTON_DPAD_LEFT) else 0.0), -1, 1)
 		s.gas_amt = max(1.0 if btn.call(JOY_BUTTON_A) else 0.0, Input.get_joy_axis(j, JOY_AXIS_TRIGGER_RIGHT))
 		s.brake_amt = max(1.0 if btn.call(JOY_BUTTON_B) else 0.0, Input.get_joy_axis(j, JOY_AXIS_TRIGGER_LEFT))

@@ -16,7 +16,7 @@ const DATA = {
 			open_until = 55.0, open_last = 45.0, # Y-junctions: the side facing the main road is open
 			door_cycle = 4.0, door_open = 2.6, door_closing = 0.4, # then closed for the rest of the cycle
 		},
-		wallGaps = [{from = 1294.0, to = 1345.0, side = -1.0}, {from = 1448.0, to = 1498.0, side = -1.0}],
+		wallGaps = [{from = 1294.0, to = 1336.0, side = -1.0}, {from = 1460.0, to = 1498.0, side = -1.0}],
 		# candy lines: {at, lateral, n, gap} on the main road, or {branch = true, at = branch meters}
 		candy = [
 			{at = 182.0, lateral = 0.0, n = 5, gap = 3.5},
@@ -101,7 +101,31 @@ func _build_shortcut(main_builder: TrackBuilder) -> void:
 		var l1: float = abs(track.project(q.x, q.z, i).lateral)
 		var l2: float = abs(track.project(q2.x, q2.z, i).lateral)
 		track.wo_l[i] = clampf(max(l1, l2), track.wo[i], track.wo[i] + 30.0)
-	sc = {def = s, track = br, center_lat = cs}
+	# where each branch sample sits along the main road, so progress stays fair on the shortcut
+	var mapd := PackedFloat32Array()
+	mapd.resize(br.count)
+	var prev := -1e9
+	for i in br.count:
+		var mp := track.project(br.px[i], br.pz[i])
+		var d: float = mp.dist
+		if d < s.from - 100: d += track.length
+		d = max(d, prev)
+		mapd[i] = d
+		prev = d
+	# junction sides: open where the branch still touches the main road
+	var main_wo: float = track.def.width / 2.0 + track.def.shoulder
+	var ou := 0.0
+	for i in br.count:
+		if abs(cs[i]) - br.wo[i] > main_wo: break
+		ou = i * br.spacing
+	var ol := 0.0
+	for i in range(br.count - 1, -1, -1):
+		if abs(cs[i]) - br.wo[i] > main_wo: break
+		ol = br.length - i * br.spacing
+	s = s.duplicate()
+	s.open_until = ou + 2.0
+	s.open_last = ol + 2.0
+	sc = {def = s, track = br, center_lat = cs, map = mapd}
 	track.set_meta("shortcut", sc)
 	var b := TrackBuilder.new(br, root)
 	sc.builder = b
@@ -226,6 +250,10 @@ func _build_facade(br: Track, s: Dictionary) -> void:
 	door_lamp.position = Vector3(0, 8.0, -1.6)
 	holder.add_child(door_lamp)
 
+func info() -> Dictionary:
+	var s: Dictionary = sc.def
+	return {from = s.from, to = s.to, open_until = s.open_until, open_last = s.open_last, map = sc.map}
+
 # Door state from race time: open 2.6 s, closing 0.4 s, shut 1 s. Returns 1 (open) .. 0 (shut).
 func door_open_at(t: float) -> float:
 	if sealed or sc == null: return 0.0
@@ -271,7 +299,7 @@ func step(dt: float, race) -> void:
 			var bp := br.project(k.x, k.z)
 			if abs(bp.lateral) > br.half_width_at(bp.index) + 0.5 or bp.dist > br.length - 3: continue
 			k.branch = br
-			k.branch_info = {from = s.from, to = s.to, open_until = s.open_until, open_last = s.open_last}
+			k.branch_info = info()
 			k.b_index = bp.index; k.b_dist = bp.dist; k.b_lat = bp.lateral
 			k.events.append("shortcut")
 		else:
@@ -280,18 +308,25 @@ func step(dt: float, race) -> void:
 			var mp := track.project(k.x, k.z, track.idx(k.track_dist))
 			if k.b_dist > br.length - 2.0 or (junction and abs(mp.lateral) < track.def.width / 2.0):
 				k.branch = null
+				var dd0: float = mp.dist - k.track_dist
+				if dd0 > track.length / 2: dd0 -= track.length
+				if dd0 < -track.length / 2: dd0 += track.length
+				k.progress += dd0
 				k.track_index = mp.index; k.track_dist = mp.dist; k.track_lateral = mp.lateral
 				continue
 			# the coffin-lid door: shut means bonk
 			var dd: float = k.b_dist - s.door_at
-			if open < 0.5 and dd > -1.0 - k.stats.radius and dd < 0.8 and k.speed > 0:
-				var p := br.point_at(s.door_at - 1.2 - k.stats.radius, k.b_lat)
+			if open < 0.5 and k.ghost_time <= 0 and dd > -1.0 - k.stats.radius and dd < 0.8 and k.speed > 0 and k.facing_dot > 0:
+				var back: float = s.door_at - 2.6 - k.stats.radius
+				var p := br.point_at(back, k.b_lat)
 				k.x = p.x; k.z = p.z
-				k.b_dist = s.door_at - 1.2 - k.stats.radius
-				k.speed = -abs(k.speed) * 0.4
+				k.b_dist = back
+				k.speed = -max(3.0, abs(k.speed) * 0.4)
 				k.drifting = false
-				k.events.append("bonk")
-				k.events.append("msg:The door slammed shut!" if not sealed else "msg:Sealed until lap 2!")
+				if k.hazard_immune.get("door", 0.0) <= 0:
+					k.hazard_immune["door"] = 1.0
+					k.events.append("bonk")
+					k.events.append("msg:The door slammed shut!" if not sealed else "msg:Sealed until lap 2!")
 
 # Computer racers: decide whether to take the shortcut, and steer on it. Returns null when not involved.
 func ai_control(k: Kart, race_time: float):
@@ -307,10 +342,16 @@ func ai_control(k: Kart, race_time: float):
 		var safe: float = AI.normal_corner_speed(k.stats, c) if c > 1e-4 else 1e9
 		# wait for the door if it will be shut when we get there
 		var to_door: float = s.door_at - k.b_dist
-		if to_door > 0 and to_door < 30:
-			var eta: float = to_door / max(4.0, k.speed)
-			if door_open_at(race_time + eta) < 0.9 or door_open_at(race_time + eta + 0.25) < 0.9: safe = min(safe, clampf((to_door - 3.0) * 0.9, 0.0, 10.0))
-		return {steer = steer, gas = 1.0 if k.speed < safe else 0.0, brake = 1.0 if k.speed > safe + 3 else 0.0, drift = false, item = false}
+		var waiting := false
+		if to_door > -0.5 and to_door < 30:
+			var eta: float = to_door / max(6.0, k.speed)
+			for extra in [0.0, 0.3, 0.6]:
+				if door_open_at(race_time + eta + extra) < 0.95: waiting = true
+			if waiting: safe = min(safe, clampf((to_door - 4.0) * 0.9, 0.0, 10.0))
+		var gas := 1.0 if k.speed < safe - 0.3 else 0.0
+		if waiting and to_door < 4.5: gas = 0.0
+		var brake := 1.0 if (k.speed > safe + (0.5 if waiting else 3.0)) else 0.0
+		return {steer = steer, gas = gas, brake = brake, drift = false, item = false}
 	if not track.in_range(k.track_dist, s.from - 70, s.from + 45): return null
 	# choose once per lap, as the shortcut comes up
 	var sk: Dictionary = k.skill if not k.skill.is_empty() else {}
@@ -319,6 +360,7 @@ func ai_control(k: Kart, race_time: float):
 		var chance: float = {"trex": 0.75, "wolf": 0.35}.get(sk.get("id", ""), 0.0)
 		k.set_meta(lap_key, (not sealed) and randf() < chance)
 	if not k.get_meta(lap_key): return null
+	if not track.in_range(k.track_dist, s.from - 8, s.from + 45): return null
 	var bp := br.project(k.x, k.z)
 	var look: float = 8 + max(0.0, k.speed) * 0.35
 	var tgt := br.point_at(clampf(bp.dist + look, 6, 60), 0)
@@ -385,10 +427,10 @@ func _step_candy(dt: float, race) -> void:
 		for k in race.karts:
 			if k.finished or race.fx.is_carried(k): continue
 			if (k.x - c.x) ** 2 + (k.z - c.z) ** 2 < 1.9 * 1.9 and abs(k.ground_y + k.y - c.y) < 2.5:
+				if k.candy >= Kart.CANDY_MAX: continue
 				c.respawn = 12.0
-				if k.candy < Kart.CANDY_MAX:
-					k.candy += 1
-					k.events.append("candy")
+				k.candy += 1
+				k.events.append("candy")
 				break
 
 func animate(dt: float, time: float, race_time: float) -> void:
