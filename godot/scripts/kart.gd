@@ -180,7 +180,7 @@ static func turn_rate_for(st: Dictionary, spd: float) -> float:
 
 # Drift turn rate at a steer amount s (-1 = wide, +1 = tight) relative to the drift direction.
 static func drift_rate_for(st: Dictionary, s: float) -> float:
-	return st.turn * st.drift * (0.62 + 0.42 * s)
+	return st.turn * st.drift * (0.58 + 0.5 * s)
 
 func top_speed() -> float:
 	return stats.maxSpeed * speed_scale * (1.0 + CANDY_SPEED * candy)
@@ -259,9 +259,10 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		var before := drift_tier()
 		drift_time += dt * (0.75 + 0.5 * max(0.0, s)) * (0.85 + 0.15 * st.drift)
 		if drift_tier() > before: events.append("spark%d" % drift_tier())
-		# the back steps out: the kart slides toward the outside of the turn while its nose points in
-		var target_lat := -drift_dir * speed * (0.085 - 0.03 * s)
-		lat += (target_lat - lat) * min(1.0, 3.5 * dt)
+		# the back steps out: a small slide toward the outside while the nose points in. Kept small so the kart's
+		# path follows the corner you steer into (a big slide felt like being shoved to the outside of every drift).
+		var target_lat := -drift_dir * speed * (0.03 - 0.02 * s)
+		lat += (target_lat - lat) * min(1.0, 3.0 * dt)
 	else:
 		trn = ctl.steer * turn_rate_for(st, speed)
 		lat *= exp(-st.grip * dt)

@@ -45,9 +45,9 @@ const ROOMS = {
 }
 # looping beds per area; spots = short one-shots dropped in now and then
 const AMBIENCE = {
-	outside = {bed = "amb-night.ogg", vol = 0.5, spots = ["owl.ogg", "thunder.ogg", "crow.ogg"], every = [9.0, 20.0]},
-	inside = {bed = "amb-house.ogg", vol = 0.55, spots = ["creak-1.ogg", "creak-2.ogg", "door.ogg"], every = [6.0, 14.0]},
-	crypt = {bed = "amb-crypt.ogg", vol = 0.6, spots = ["drip.ogg"], every = [3.0, 7.0]},
+	outside = {bed = "amb-night.ogg", vol = 0.2, spots = ["owl.ogg", "thunder.ogg", "crow.ogg"], every = [9.0, 20.0]},
+	inside = {bed = "amb-house.ogg", vol = 0.3, spots = ["creak-1.ogg", "creak-2.ogg", "door.ogg"], every = [6.0, 14.0]},
+	crypt = {bed = "amb-crypt.ogg", vol = 0.32, spots = ["drip.ogg"], every = [3.0, 7.0]},
 }
 const NEAR_VOICES := 3
 
@@ -57,7 +57,7 @@ var music_player: AudioStreamPlayer
 var music_name := ""
 var n_players := 1
 var paused := false
-var volume := {master = 1.0, music = 0.7, sfx = 1.0}
+var volume := {master = 1.0, music = 0.85, sfx = 1.0}
 var track = null
 var all_karts: Array = []
 var listeners: Array = [] # one per human: {k, bus, own{}, near[], room, wet, size, damp}
@@ -231,7 +231,7 @@ func play_music(name: String) -> void:
 	music_player.stream = s
 	music_player.pitch_scale = 1.0
 	# music sits under the race (engines and effects are the star), a bit louder in menus
-	music_base_db = -8.0 if name in ["creakwood"] else -4.0
+	music_base_db = -1.5 if name in ["creakwood"] else 0.0
 	music_player.volume_db = music_base_db + linear_to_db(max(0.0001, volume.music))
 	music_player.play()
 	if name == "podium" and not music_player.finished.is_connected(_after_podium):
@@ -366,7 +366,7 @@ func update_engines(dt := -1.0) -> void:
 		vel[k] = vel.get(k, v).lerp(v, 0.3)
 		last_pos[k] = p
 	var sfxv: float = volume.sfx
-	var many := 0.8 if n_players > 1 else 1.0
+	var many := 0.9 if n_players > 1 else 1.0
 	for L in listeners:
 		var k = L.k
 		var f: float = clampf(abs(k.speed) / max(1.0, k.stats.maxSpeed), 0.0, 1.4)
@@ -374,17 +374,17 @@ func update_engines(dt := -1.0) -> void:
 		var pitch: float = _engine_pitch(k, r)
 		L.gas = lerpf(L.gas, k.gas_in if not k.finished else 0.0, 1.0 - exp(-dt * 8.0))
 		var air: bool = k.y > 0.12
-		var eng := (0.32 + 0.38 * f) * sfxv * many * (0.5 if k.finished else 1.0)
+		var eng := (0.55 + 0.45 * f) * sfxv * many * (0.5 if k.finished else 1.0)
 		_setv(L.own.on, eng * (0.25 + 0.75 * L.gas), pitch)
 		_setv(L.own.off, eng * (0.85 - 0.6 * L.gas), pitch * 0.97)
 		# tires: road / planks / dirt rumble rises with speed; silent in the air
 		var surf := _surface_for(k)
-		var roll := 0.0 if air else clampf(f * 1.1, 0, 1) * 0.3 * sfxv * many
+		var roll := 0.0 if air else clampf(f * 1.1, 0, 1) * 0.45 * sfxv * many
 		_setv(L.own.roll, roll if surf == "road" else 0.0, 0.8 + f * 0.4)
 		_setv(L.own.wood, roll * 1.1 if surf == "wood" else 0.0, 0.85 + f * 0.3)
 		_setv(L.own.dirt, roll * 1.3 if surf == "dirt" else 0.0, 0.8 + f * 0.35)
 		var skid := 0.0
-		if k.drifting and not air: skid = clampf(f, 0, 1) * (0.22 + 0.1 * k.drift_tier())
+		if k.drifting and not air: skid = clampf(0.25 + f, 0, 1) * (0.42 + 0.1 * k.drift_tier())
 		_setv(L.own.skid, skid * sfxv * many, 0.95 + 0.04 * k.drift_tier())
 		var wind := pow(clampf(f, 0, 1.3), 2.0) * 0.22 + (0.12 if air else 0.0)
 		_setv(L.own.wind, wind * sfxv * many, 0.85 + f * 0.3)
@@ -471,7 +471,7 @@ func _update_ambience(dt: float) -> void:
 		for a in share: if share[a] > share[best]: best = a
 		var spots: Array = AMBIENCE[best].spots
 		var s := _stream(spots[randi() % spots.size()])
-		if s != null: _fire(s, "Amb", randf_range(0.35, 0.6) * volume.sfx, randf_range(0.94, 1.04), "spot")
+		if s != null: _fire(s, "Amb", randf_range(0.1, 0.18) * volume.sfx, randf_range(0.94, 1.04), "spot")
 		var ev: Array = AMBIENCE[best].every
 		amb_next = clock + randf_range(ev[0], ev[1])
 

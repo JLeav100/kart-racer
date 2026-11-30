@@ -1282,6 +1282,10 @@ func _run_autotest() -> void:
 				await get_tree().process_frame
 				await _shot(shots, "tour_%s" % spot)
 			break
+		if test.has("boostat") and race_time > float(test.boostat) and not has_meta("boost_done"):
+			# fire player 1's boost for screenshots of the rocket blast
+			set_meta("boost_done", true)
+			humans[0].give_boost(2.0)
 		if test.has("demo") and race_time > float(test.demo) and not has_meta("demo_done"):
 			# drop every new item right in front of player 1 for a screenshot
 			set_meta("demo_done", true)
