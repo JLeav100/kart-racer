@@ -56,6 +56,8 @@ var drifting := false
 var drift_dir := 0.0
 var drift_time := 0.0
 var drift_held_prev := false
+var slip := 0.0       # how far the body swings sideways in a drift (radians, eased with a little overshoot)
+var slip_v := 0.0
 var boost_time := 0.0
 var shield_time := 0.0
 var stun_time := 0.0
@@ -126,7 +128,7 @@ func reset() -> void:
 	ground_y = 0; ground_ok = false; air_time = 0
 	pitch = 0; roll = 0
 	heading = 0; speed = 0; lat = 0; vx = 0; vz = 0
-	drifting = false; drift_dir = 0; drift_time = 0; drift_held_prev = false
+	drifting = false; drift_dir = 0; drift_time = 0; drift_held_prev = false; slip = 0; slip_v = 0
 	boost_time = 0; shield_time = 0; stun_time = 0; spin_time = 0; squash_time = 0; ghost_time = 0
 	item = null
 	track_index = -1; track_dist = 0; track_lateral = 0
@@ -157,7 +159,7 @@ func move_to(track: Track, prog: float, lateral: float) -> void:
 	track_index = pr.index; track_dist = pr.dist; track_lateral = pr.lateral
 	ground_y = p.y; ground_ok = true
 	y = 0; vy = 0; lat = 0; air_time = 0
-	drifting = false
+	drifting = false; slip = 0; slip_v = 0
 	branch = null
 	progress = prog
 	ramp_prev = pr.dist; last_good = pr.dist
@@ -257,8 +259,9 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		var before := drift_tier()
 		drift_time += dt * (0.75 + 0.5 * max(0.0, s)) * (0.85 + 0.15 * st.drift)
 		if drift_tier() > before: events.append("spark%d" % drift_tier())
-		var target_lat := -drift_dir * speed * 0.05
-		lat += (target_lat - lat) * min(1.0, 4 * dt)
+		# the back steps out: the kart slides toward the outside of the turn while its nose points in
+		var target_lat := -drift_dir * speed * (0.085 - 0.03 * s)
+		lat += (target_lat - lat) * min(1.0, 3.5 * dt)
 	else:
 		trn = ctl.steer * turn_rate_for(st, speed)
 		lat *= exp(-st.grip * dt)
@@ -267,6 +270,10 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		if hard > 0 and abs_s > top * 0.75 and not boosting:
 			speed -= sign(speed) * hard * 9.0 * dt
 	heading -= trn * dir_sign * dt
+	# body swing: nose turns into the corner (about 30 to 40 degrees), springs back straight when you let go
+	var slip_target: float = -drift_dir * (0.58 + 0.14 * ctl.steer * drift_dir) if drifting else 0.0
+	slip_v += ((slip_target - slip) * 70.0 - slip_v * 12.0) * dt
+	slip += slip_v * dt
 	steer_vis += ((drift_dir if drifting else float(ctl.steer)) - steer_vis) * min(1.0, 10 * dt)
 
 	# --- move ---

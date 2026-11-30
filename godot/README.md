@@ -36,7 +36,7 @@ four players feels slow). Keyboards work too for testing (WASD + Space + E, or t
 - **Candy** on the risky lines raises your top speed a little (up to 10). A hit drops 3.
 - **Mausoleum Run:** a shortcut on the inside of Wisp Bog, through a crypt with a coffin-lid door. It is
   sealed on lap 1. Green lantern means go, red means the door is about to slam.
-- **Final lap:** the manor wakes up and its hazards move faster.
+- **Final lap:** the manor's hazards move faster.
 - **Driving helper:** steers, brakes and gets a perfect start for little ones. Hold a bumper and it drifts
   through the corners too.
 

@@ -730,6 +730,9 @@ func _build_huds() -> void:
 		overview.setup(track, self)
 		hud_root.add_child(overview)
 
+# The only words that pop up mid-race: laps, and why an item or door didn't work. No narration.
+const HINTS := ["Nobody to lasso!", "Too far to lasso!", "Nobody to swap with!", "No items in the crypt!", "Sealed until lap 2!"]
+
 func flash(k: Kart, text: String, seconds := 1.6) -> void:
 	var i := humans.find(k)
 	if i >= 0: huds[i].flash(text, seconds)
@@ -942,14 +945,14 @@ func handle_events() -> void:
 					"land": sfx.play("land", k); input.rumble(k.device_id, 0.6, 0.3, 120)
 					"launch": sfx.play("spring", k); sfx.play("boost", k, 0.6); input.rumble(k.device_id, 0.3, 0.6, 200)
 					"wisp": sfx.play("wisp", k)
-					"rescue": sfx.play("rescue", k); flash(k, "Batsy to the rescue!", 1.6)
-					"slip": sfx.play("slip", k); flash(k, "Oil slick!", 1.4); input.rumble(k.device_id, 0.7, 0.5, 400)
-					"stomp": sfx.play("stomp", k); flash(k, "STOMP!", 1.6); input.rumble(k.device_id, 1, 1, 500)
-					"lassoed": sfx.play("yanked", k); flash(k, "Lassoed!", 1.4); input.rumble(k.device_id, 0.6, 0.6, 300)
+					"rescue": sfx.play("rescue", k)
+					"slip": sfx.play("slip", k); input.rumble(k.device_id, 0.7, 0.5, 400)
+					"stomp": sfx.play("stomp", k); input.rumble(k.device_id, 1, 1, 500)
+					"lassoed": sfx.play("yanked", k); input.rumble(k.device_id, 0.6, 0.6, 300)
 					"lasso": sfx.play("lasso", k)
-					"swap": sfx.play("swap", k); flash(k, "Swap!", 1.2)
-					"swapped": sfx.play("swap", k); flash(k, "Swapped!", 1.4)
-					"blocked": sfx.play("blocked", k); flash(k, "Shield saved you!", 1.4)
+					"swap": sfx.play("swap", k)
+					"swapped": sfx.play("swap", k)
+					"blocked": sfx.play("blocked", k)
 					"shield": sfx.play("shield", k)
 					"roar": sfx.play("roar", k)
 					"use:oil", "use:eggs", "use:weed": sfx.play("oil", k)
@@ -957,11 +960,10 @@ func handle_events() -> void:
 					"use:hands": sfx.play("roar", k, 0.5)
 					"use:ghost": sfx.play("wisp", k); sfx.play("shield", k, 0.6)
 					"sputter": sfx.play("bonk", k, 0.5); input.rumble(k.device_id, 0.4, 0.2, 300)
-					"slipstream": flash(k, "Slipstream!", 0.7)
 					"candy": sfx.play("pickup", k, 0.45)
-					"shortcut": flash(k, "Mausoleum Run!", 1.0)
 					_:
-						if e.begins_with("msg:"): flash(k, e.substr(4), 1.3)
+						if e.begins_with("msg:"):
+							if e.substr(4) in HINTS: flash(k, e.substr(4), 1.3)
 						elif e.begins_with("spark"):
 							sfx.play(e, k)
 							input.rumble(k.device_id, 0.1, 0.4, 60)
@@ -969,10 +971,6 @@ func handle_events() -> void:
 
 func update_hud(dt: float) -> void:
 	for h in huds: h.refresh(dt, self)
-	if state == "race" and race_time > -2.6 and not has_meta("rival_told"):
-		set_meta("rival_told", true)
-		for c in karts:
-			if c.rival != null: flash(c.rival, "Your rival: %s!" % c.character.name, 2.2)
 	if race_time < 0:
 		var n := int(ceil(-race_time))
 		if n < last_count and n <= 3: sfx.countdown(n)
@@ -1251,7 +1249,13 @@ func _run_autotest() -> void:
 				update_cam(i, humans[i], 0.1)
 		await get_tree().process_frame
 		frames += 1
-		if shots != "" and race_time >= next_shot:
+		if shots != "" and test.has("driftshot"):
+			# pictures of player 1 mid-drift, at most one every 1.5 s
+			var dk: Kart = humans[0]
+			if dk.drifting and dk.y < 0.1 and dk.drift_time > float(test.driftshot) and race_time >= next_shot:
+				await _shot(shots, "drift_%03d" % int(race_time * 10))
+				next_shot = race_time + 1.5
+		elif shots != "" and race_time >= next_shot:
 			await _shot(shots, "race_%03d" % int(race_time + 3.6))
 			next_shot += shot_every
 		if test.has("tour") and race_time > 0:
