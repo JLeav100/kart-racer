@@ -281,7 +281,9 @@ export class Kart {
     }
     m.flame.visible = this.boostTime > 0;
     if (m.flame.visible) m.flame.scale.set(1, 1, 0.7 + Math.random() * 0.7);
+    if (m.rocket) m.rocket.visible = m.flame.visible;
     m.shield.visible = this.shieldTime > 0;
     if (m.shield.visible) m.shield.material.opacity = 0.18 + Math.sin(time * 10) * 0.07;
+    if (m.shield.visible && m.shield.userData.emblem) m.shield.userData.emblem.rotation.y = time * 2.5;
   }
 }

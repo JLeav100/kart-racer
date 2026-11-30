@@ -1,8 +1,9 @@
-// Racers and vehicles. These are simple placeholder models built from basic
-// shapes. Later we can swap each one for a real 3D model (for example a .glb
-// file) by changing its build function. All designs are our own.
+// Racers and vehicles. Each one uses its Meshy model (assets/models, see
+// models.js) when it loaded, and falls back to the simple placeholder shapes
+// in its build function otherwise. All designs are our own.
 
 import * as THREE from 'three';
+import { hasModel, modelMesh } from './models.js';
 
 const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.1, ...extra });
 const basic = (color) => new THREE.MeshBasicMaterial({ color });
@@ -116,7 +117,7 @@ export const CHARACTERS = [
     },
   },
   {
-    id: 'angel', name: 'Angel', emoji: '😇', color: '#fff6d8', accent: '#ffd23d',
+    id: 'angel', name: 'Angel Girl', emoji: '😇', color: '#fff6d8', accent: '#ffd23d', model: 'angel-girl',
     build(g) {
       g.add(mesh(new THREE.CylinderGeometry(0.24, 0.38, 0.65, 12), std('#ffffff'), 0, 0.32, 0));
       g.add(mesh(new THREE.SphereGeometry(0.29, 14, 10), std(SKIN), 0, 0.88, 0));
@@ -131,6 +132,10 @@ export const CHARACTERS = [
         g.add(wing);
       }
     },
+  },
+  {
+    id: 'angel-boy', name: 'Angel Boy', emoji: '👼', color: '#dff1ff', accent: '#ffd23d',
+    build(g) { CHARACTERS.find((c) => c.id === 'angel').build(g); },
   },
   {
     id: 'chicken', name: 'Chicken', emoji: '🐔', color: '#ffffff', accent: '#ff4d3d',
@@ -195,6 +200,7 @@ export const VEHICLES = [
       }
       return { wheels, seat: new THREE.Vector3(0, 0.5, -0.2), exhaust: new THREE.Vector3(0, 0.45, -1.3), sparks: [[-0.85, -0.9], [0.85, -0.9]] };
     },
+    model: { length: 3.1, yaw: Math.PI / 2, seat: [0, 0.45, -0.35], exhaust: [0, 0.45, -1.5], sparks: [[-0.85, -1.0], [0.85, -1.0]] },
   },
   {
     id: 'bike', name: 'Motorcycle', emoji: '🏍️',
@@ -208,6 +214,7 @@ export const VEHICLES = [
       for (const z of [0.95, -0.95]) { const w = wheel(0.45, 0.22); w.position.set(0, 0.45, z); g.add(w); wheels.push(w); }
       return { wheels, seat: new THREE.Vector3(0, 0.85, -0.25), exhaust: new THREE.Vector3(0.25, 0.5, -1.1), sparks: [[0, -1.2]] };
     },
+    model: { length: 2.7, yaw: Math.PI / 2, seat: [0, 0.78, -0.2], exhaust: [0.2, 0.5, -1.3], sparks: [[0, -1.3]] },
   },
   {
     id: 'saucer', name: 'Alien Ship', emoji: '🛸',
@@ -227,6 +234,7 @@ export const VEHICLES = [
       g.add(ring);
       return { wheels: [], spin: ring, seat: new THREE.Vector3(0, 0.2, 0), exhaust: new THREE.Vector3(0, 0.3, -1.5), sparks: [[-0.9, -1.0], [0.9, -1.0]], driverScale: 0.85 };
     },
+    model: { width: 2.9, yaw: 0, seat: [0, 0.98, 0], exhaust: [0, 0.6, -1.5], sparks: [[-0.9, -1.0], [0.9, -1.0]], driverScale: 0.85, dome: [0.93, 1.08] },
   },
 ];
 
@@ -264,14 +272,47 @@ function radialTexture(inner, outer) {
 const shadowTex = radialTexture('rgba(0,0,0,0.55)', 'rgba(0,0,0,0)');
 const sparkTex = radialTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
 
+// The vehicle's Meshy model, painted in the racer's color.
+const domeMat = new THREE.MeshStandardMaterial({ color: '#bff6ff', transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0.2, depthWrite: false });
+const lidMat = new THREE.MeshStandardMaterial({ color: '#5b6577', roughness: 0.4, metalness: 0.6 });
+function buildVehicleModel(g, vehicle, ch) {
+  const c = vehicle.model;
+  const tint = new THREE.Color('#ffffff').lerp(new THREE.Color(ch.color), 0.6);
+  const m = modelMesh(vehicle.id, { length: c.length, width: c.width, yaw: c.yaw, tint: '#' + tint.getHexString() });
+  g.add(m);
+  const v3 = (a) => new THREE.Vector3(...a);
+  const out = { wheels: [], seat: v3(c.seat), exhaust: v3(c.exhaust), sparks: c.sparks, driverScale: c.driverScale };
+  if (c.dome) {
+    // a see-through glass dome so you can see who is flying the ship
+    const [r, y] = c.dome;
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
+    dome.position.y = y; dome.renderOrder = 2;
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.03, r + 0.03, 0.06, 32), lidMat);
+    lid.position.y = y - 0.02;
+    g.add(lid, dome);
+  }
+  if (vehicle.id === 'saucer') { out.spin = m.userData.mesh; }
+  return out;
+}
+
+// How tall the seated (legs-free) driver model is, per character.
+const SEATED_HEIGHT = { robot: 1.35, alien: 1.35, ghost: 1.3, cowboy: 1.45, cowgirl: 1.45, frankie: 1.5, bride: 1.45,
+  'angel-girl': 1.4, 'angel-boy': 1.4, chicken: 1.25, banana: 1.4 };
+
 // Build the full racer model: vehicle + driver + effects.
 export function buildRacer(character, vehicle, playerIndex = -1) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const v = vehicle.build(body, character);
-  const driver = new THREE.Group();
-  character.build(driver);
+  const v = vehicle.model && hasModel(vehicle.id) ? buildVehicleModel(body, vehicle, character) : vehicle.build(body, character);
+  const charModel = character.model || character.id;
+  let driver;
+  if (hasModel(charModel)) {
+    driver = modelMesh(charModel, { height: SEATED_HEIGHT[charModel] || 1.25 });
+  } else {
+    driver = new THREE.Group();
+    character.build(driver);
+  }
   driver.position.copy(v.seat);
   if (v.driverScale) driver.scale.setScalar(v.driverScale);
   body.add(driver);
@@ -295,11 +336,33 @@ export function buildRacer(character, vehicle, playerIndex = -1) {
   flame.visible = false;
   body.add(flame);
 
+  // the Rocket Boost item: a rocket strapped on the back while boosting
+  let rocket = null;
+  if (hasModel('rocket')) {
+    rocket = new THREE.Group();
+    const rm = modelMesh('rocket', { height: 1.8, floor: false });
+    rm.rotation.x = Math.PI / 2; // nose forward
+    rocket.add(rm);
+    rocket.position.copy(v.exhaust).add(new THREE.Vector3(0, 0.75, 0.3));
+    rocket.visible = false;
+    body.add(rocket);
+    // the flame comes out of the rocket's tail
+    flame.position.copy(rocket.position).add(new THREE.Vector3(0, 0, -0.9 - 0.6));
+    flame.geometry.scale(0.6, 0.6, 0.85);
+  }
+
   const shield = new THREE.Mesh(new THREE.SphereGeometry(2, 20, 14),
     new THREE.MeshBasicMaterial({ color: '#7ae8ff', transparent: true, opacity: 0.25, depthWrite: false }));
   shield.position.y = 0.9;
   shield.visible = false;
   root.add(shield);
+  if (hasModel('shield')) {
+    // the Bubble Shield item's emblem, spinning above the racer's head
+    const emblem = modelMesh('shield', { height: 0.7, floor: false });
+    emblem.position.y = 1.5;
+    shield.add(emblem);
+    shield.userData.emblem = emblem;
+  }
 
   let tag = null;
   if (playerIndex >= 0) {
@@ -307,5 +370,5 @@ export function buildRacer(character, vehicle, playerIndex = -1) {
     tag.position.y = 2.8;
     root.add(tag);
   }
-  return { root, body, wheels: v.wheels, spin: v.spin || null, sparks, flame, shield, tag };
+  return { root, body, wheels: v.wheels, spin: v.spin || null, sparks, flame, rocket, shield, tag };
 }

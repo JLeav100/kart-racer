@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { paintStrip, flatPiece, mergeGroup } from './track.js';
+import { hasModel, modelMesh, modelForInstancing } from './models.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -69,6 +70,7 @@ class Hazards {
         this.list.push({ group: g, item: it, obj, warn, bx: pt.x, by: pt.y, bz: pt.z, heading: pt.heading, state: {} });
       });
     }
+    this.update(0); // start in place (otherwise they sit at the world origin until the race starts)
   }
 
   update(t) {
@@ -120,6 +122,16 @@ class Hazards {
 
 // ---------- the rescue bat ----------
 function buildBat() {
+  if (hasModel('batsy')) {
+    const g = new THREE.Group();
+    const m = modelMesh('batsy', { width: 5, floor: false });
+    g.add(m);
+    // one solid model, so it rocks side to side instead of flapping
+    g.userData.wings = [new THREE.Object3D(), new THREE.Object3D()];
+    g.userData.rock = m;
+    g.visible = false;
+    return g;
+  }
   const g = new THREE.Group();
   const black = new THREE.MeshLambertMaterial({ color: '#1d1426' });
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), black);
@@ -287,6 +299,7 @@ export class TrackRuntime {
     bat.rotation.y = heading;
     const flap = Math.sin(c.t * 28) * 0.7;
     bat.userData.wings[0].rotation.z = flap; bat.userData.wings[1].rotation.z = -flap;
+    if (bat.userData.rock) { bat.userData.rock.rotation.z = flap * 0.25; bat.userData.rock.position.y = Math.abs(flap) * 0.3; }
     if (c.t >= T) {
       // drop the kart back on the road facing forward
       const tr = this.track;
