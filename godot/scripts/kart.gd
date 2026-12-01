@@ -70,6 +70,7 @@ var track_dist := 0.0
 var track_lateral := 0.0
 var progress := 0.0
 var lap := 0
+var max_lap := 0 # highest lap reached (lap can go down when a lasso pulls you back)
 var finished := false
 var finish_time := 0.0
 var place := 1
@@ -137,7 +138,7 @@ func reset() -> void:
 	boost_time = 0; shield_time = 0; stun_time = 0; spin_time = 0; squash_time = 0; ghost_time = 0
 	item = null
 	track_index = -1; track_dist = 0; track_lateral = 0
-	progress = 0; lap = 0; finished = false; finish_time = 0; place = 1
+	progress = 0; lap = 0; max_lap = 0; finished = false; finish_time = 0; place = 1
 	offroad = false; wrong_way_time = 0
 	steer_vis = 0; wheel_spin = 0
 	events = []

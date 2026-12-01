@@ -432,6 +432,7 @@ func enter_lobby() -> void:
 	start_timer = 3.0
 	results_ui.visible = false
 	pause_ui.visible = false
+	for c in lobby_ui.get_children(): c.queue_free() # the old showroom pictures went with the race
 	lobby_ui.visible = true
 	lobby_sig = ""
 	sfx.stop_engines()
@@ -1158,6 +1159,12 @@ func start_race() -> void:
 	sfx.set_paused(false)
 	sfx.set_screens(humans)
 	sfx.start_engines(humans, karts, track)
+	for i in humans.size():
+		var me: int = humans[i].player_index
+		var mask := 0xFFFFF & ~(1 << (RacerModel.TAG_LAYER_BASE + me)) & ~(1 << 10)
+		for j in MAX_PLAYERS:
+			if j != me: mask &= ~(1 << (RacerModel.OWN_LAYER_BASE + j))
+		views[i].camera.cull_mask = mask
 	_build_huds()
 	_apply_quality()
 	_layout_views()
@@ -1279,10 +1286,13 @@ func step_race(dt: float) -> void:
 				sfx.play("win" if first else "finish", k)
 				input.rumble(k.device_id, 0.6, 0.6, 400)
 		elif lap > k.lap:
-			if k.lap >= 1 and race_time > 0: k.best_lap = min(k.best_lap, race_time - k.lap_start)
-			k.lap_start = max(race_time, 0.0) # the first lap starts at GO, not at the countdown
+			# a lasso or swap can pull you back over the line: crossing it again isn't a new lap time or a new flash
+			var fresh: bool = lap > k.max_lap
+			if fresh and k.lap >= 1 and race_time > 0: k.best_lap = min(k.best_lap, race_time - k.lap_start)
+			if fresh: k.lap_start = max(race_time, 0.0) # the first lap starts at GO, not at the countdown
 			k.lap = lap
-			if k.is_human and lap > 1:
+			k.max_lap = max(k.max_lap, lap)
+			if k.is_human and lap > 1 and fresh:
 				flash(k, "Final lap!" if lap == laps else "Lap %d" % lap)
 				sfx.play("finallap" if lap == laps else "lap", k)
 				if lap == laps and not final_lap_music:
@@ -1939,8 +1949,11 @@ func update_pause() -> void:
 		if input.pressed(k.device_id, "start"):
 			open_pause(k.device_id)
 			return
-	var esc = input.any_pressed("start")
-	if esc != null: open_pause(esc)
+	# the keyboard (Esc) can pause too; a spare controller nobody joined with can't
+	for kb in ["kb1", "kb2"]:
+		if input.pressed(kb, "start"):
+			open_pause(kb)
+			return
 
 # ======================= cameras =======================
 func update_cam(i: int, k: Kart, dt: float) -> void:

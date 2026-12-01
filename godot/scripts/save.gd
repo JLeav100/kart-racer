@@ -38,8 +38,13 @@ func _init(disabled := false) -> void:
 	quality = clampi(int(cfg.get_value("settings", "quality", quality)), 1, 2)
 	cpu_count = clampi(int(cfg.get_value("settings", "cpu_count", cpu_count)), 0, 7)
 	cpu_level = clampi(int(cfg.get_value("settings", "cpu_level", cpu_level)), 0, 2)
-	records = cfg.get_value("progress", "records", {})
-	trophies = cfg.get_value("progress", "trophies", {})
+	# a damaged save file shouldn't stop the game from starting
+	var r = cfg.get_value("progress", "records", {})
+	if typeof(r) == TYPE_DICTIONARY: records = r
+	var t = cfg.get_value("progress", "trophies", {})
+	if typeof(t) == TYPE_DICTIONARY:
+		for key in t:
+			if typeof(t[key]) == TYPE_DICTIONARY: trophies[key] = t[key]
 	cups_finished = int(cfg.get_value("progress", "cups_finished", 0))
 	trex_cup_won = bool(cfg.get_value("progress", "trex_cup_won", false))
 
