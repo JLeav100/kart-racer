@@ -16,6 +16,7 @@
 // To add a new map, add a file in src/tracks/ and list it in src/tracks/index.js.
 
 import * as THREE from 'three';
+import { hasModel, modelMesh } from './models.js';
 
 const smooth = (t) => t * t * (3 - 2 * t);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -635,6 +636,7 @@ export function buildTrackScene(track) {
   scene.add(flatPiece(track, 0, 0, track.hw[0] * 2, 2.5, new THREE.MeshLambertMaterial({ map: checker }), 0.1));
 
   // start arch with the game's name
+  const modelHeight = (h) => { const m = h.userData.mesh; m.geometry.computeBoundingBox(); return m.geometry.boundingBox.max.y - m.geometry.boundingBox.min.y; };
   const arch = new THREE.Group();
   const hw0 = track.hw[0];
   const postMat = new THREE.MeshLambertMaterial({ color: theme.archColor });
@@ -655,7 +657,17 @@ export function buildTrackScene(track) {
     new THREE.MeshBasicMaterial({ map: bannerTex }),
   ]);
   banner.position.set(0, 8, 0);
-  arch.add(pL, pR, banner);
+  if (theme.archModel && hasModel(theme.archModel)) {
+    // the track's own arch model, wide enough for the road, with the name banner under its top
+    const am = modelMesh(theme.archModel, { width: (2 * track.wo[0] + 2) / 0.72 });
+    arch.add(am);
+    const top = am.userData.scale * modelHeight(am);
+    banner.position.y = top * 0.62;
+    banner.scale.set(0.8, 0.8, 0.8);
+    arch.add(banner);
+  } else {
+    arch.add(pL, pR, banner);
+  }
   const ap = track.pointAt(0, 0);
   arch.position.set(ap.x, ap.y, ap.z);
   arch.rotation.y = ap.heading + Math.PI;

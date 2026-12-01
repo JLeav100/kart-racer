@@ -11,6 +11,7 @@
 
 import * as THREE from 'three';
 import { flatPiece, canvasTexture } from './track.js';
+import { hasModel, modelMesh } from './models.js';
 
 export const ITEMS = {
   rocket: { name: 'Rocket Boost', icon: '🚀' },
@@ -52,8 +53,18 @@ function stomp(k) {
   k.events.push('stomp');
 }
 
-// ---------- simple-shape models ----------
+// ---------- models (Meshy models when loaded, simple shapes otherwise) ----------
 function buildRex() {
+  if (hasModel('trex')) {
+    // one solid model: it bobs and nods instead of moving its legs
+    const g = new THREE.Group();
+    const head = new THREE.Group(); // the whole dino tips forward for the stomp
+    head.add(modelMesh('trex', { height: 6 }));
+    g.add(head);
+    g.userData = { legs: [new THREE.Object3D(), new THREE.Object3D()], head };
+    g.visible = false;
+    return g;
+  }
   const g = new THREE.Group();
   const skin = new THREE.MeshLambertMaterial({ color: '#4caf50' });
   const belly = new THREE.MeshLambertMaterial({ color: '#c5e17a' });
@@ -92,7 +103,15 @@ function buildLasso() {
   const g = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ color: '#c8954a' });
   const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1, 5).rotateX(Math.PI / 2).translate(0, 0, 0.5), mat);
-  const loop = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.1, 6, 18).rotateX(Math.PI / 2), mat);
+  let loop;
+  if (hasModel('lasso')) {
+    loop = new THREE.Group();
+    const coil = modelMesh('lasso', { height: 1.8, floor: false });
+    coil.rotation.x = Math.PI / 2; // loop end leads the way
+    loop.add(coil);
+  } else {
+    loop = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.1, 6, 18).rotateX(Math.PI / 2), mat);
+  }
   g.add(rope, loop);
   g.userData = { rope, loop };
   g.visible = false;
