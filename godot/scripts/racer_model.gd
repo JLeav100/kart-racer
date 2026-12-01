@@ -3,6 +3,7 @@ class_name RacerModel
 extends RefCounted
 
 const TAG_LAYER_BASE := 1 # player i's tag is on render layer bit (1 + i); their own camera hides it
+const OWN_LAYER_BASE := 12 # player i's "only I see this" effects (a faint shield) are on bit (12 + i)
 
 var root := Node3D.new()
 var body := Node3D.new()
@@ -25,6 +26,10 @@ var rocket: Node3D = null
 var shield: MeshInstance3D
 var emblem: Node3D = null
 var tag: Label3D = null
+var wheel_spinners: Array = []
+var engine_part: Node3D = null
+var lift := 0.0
+var own_shield: MeshInstance3D = null
 var marker: MeshInstance3D = null
 
 static var _spark_tex: Texture2D
@@ -50,6 +55,20 @@ static func radial_texture(inner: Color, outer: Color, size := 64) -> Texture2D:
 	t.fill_to = Vector2(1.0, 0.5)
 	t.width = size
 	t.height = size
+	return t
+
+# a soft round puff: bright middle, long feathered edge (smoke and fire never show a hard circle)
+static func _soft_tex() -> Texture2D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.2, 0.5, 0.78, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0.08), Color(1, 1, 1, 0)])
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	t.width = 128
+	t.height = 128
 	return t
 
 static func _init_shared() -> void:
@@ -99,18 +118,33 @@ static func _init_shared() -> void:
 	_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_smoke_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	_smoke_mat.vertex_color_use_as_albedo = true
-	_smoke_mat.albedo_texture = _spark_tex
+	_smoke_mat.albedo_texture = _soft_tex()
 
-func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> void:
+# look = the ride builder's picks: {engine, wheels, paint} (ids from Roster.ENGINES / WHEELS / PAINTS)
+func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look := {}) -> void:
 	_init_shared()
 	root.add_child(body)
 	var c: Dictionary = vehicle.model
 	var tint: Color = Color.WHITE.lerp(character.color, 0.6)
+	var finish := {roughness = 0.45, metallic = 0.15}
+	var paint := Roster.paint(look.get("paint", "classic"))
+	if paint.has("tint"):
+		tint = paint.tint
+		finish = {roughness = paint.get("roughness", 0.45), metallic = paint.get("metallic", 0.15)}
 	var vm := Models.model_node(vehicle.id, {length = c.get("length"), width = c.get("width"), yaw = c.yaw, tint = tint,
-		extra = {roughness = 0.45, metallic = 0.15}} if c.has("length") else {width = c.width, yaw = c.yaw, tint = tint, extra = {roughness = 0.45, metallic = 0.15}})
+		extra = finish} if c.has("length") else {width = c.width, yaw = c.yaw, tint = tint, extra = finish})
 	if vm != null:
 		body.add_child(vm)
 		if vehicle.id == "saucer": spin = vm.get_meta("mesh")
+	# the engine and wheels you picked, so every choice shows on the ride
+	var wh := RideParts.wheels_node(look.get("wheels", "standard"), vehicle.id)
+	body.add_child(wh.node)
+	wheel_spinners = wh.spinners
+	lift = wh.lift
+	body.position.y = lift
+	engine_part = RideParts.engine_node(look.get("engine", "putt"), c.exhaust)
+	body.add_child(engine_part)
+	if vm != null: body.move_child(wh.node, 0)
 	if c.has("dome"):
 		var r: float = c.dome.x
 		var y: float = c.dome.y
@@ -232,6 +266,23 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 		shield.add_child(emblem)
 
 	if player_index >= 0:
+		# everyone else sees your full bubble; from your own camera it is a faint shimmer so you can still see the road
+		for n in [shield] + shield.find_children("*", "VisualInstance3D", true, false):
+			(n as VisualInstance3D).layers = 1 << (TAG_LAYER_BASE + player_index)
+		own_shield = MeshInstance3D.new()
+		var osm := SphereMesh.new()
+		osm.radius = 2.0; osm.height = 4.0
+		own_shield.mesh = osm
+		var om := _shield_mat.duplicate() as StandardMaterial3D
+		om.albedo_color = Color(0.48, 0.91, 1.0, 0.03)
+		om.emission_energy_multiplier = 0.15
+		om.rim = 0.6
+		own_shield.material_override = om
+		own_shield.position.y = 0.9
+		own_shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		own_shield.layers = 1 << (OWN_LAYER_BASE + player_index)
+		own_shield.visible = false
+		root.add_child(own_shield)
 		tag = Label3D.new()
 		tag.text = "P%d" % (player_index + 1)
 		tag.font = load("res://fonts/LilitaOne-Regular.ttf")
@@ -239,10 +290,11 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 		tag.outline_size = 18
 		tag.modulate = Color.WHITE
 		tag.outline_modulate = Roster.PLAYER_COLORS[player_index]
-		tag.pixel_size = 0.0075
+		# a fixed size on screen: readable far away, never a giant label when the racer is right in front of you
+		tag.pixel_size = 0.0011
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		tag.no_depth_test = true
-		tag.fixed_size = false
+		tag.fixed_size = true
 		tag.position.y = 2.9
 		tag.layers = 1 << (TAG_LAYER_BASE + player_index)
 		root.add_child(tag)
@@ -289,8 +341,9 @@ func _fire_ramp() -> Gradient:
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.12, 0.45, 0.8, 1.0])
 	# linear HDR colors: the scene's filmic tone mapping would otherwise wash the fire out to pale yellow
-	g.colors = PackedColorArray([Color(3.0, 1.5, 0.35, 0.9), Color(2.6, 0.5, 0.02, 0.85), Color(1.4, 0.12, 0.0, 0.7),
-		Color(0.12, 0.03, 0.02, 0.45), Color(0.03, 0.02, 0.02, 0.0)])
+	# the fire cools into light, see-through smoke (a dark tail read as black balls on screen)
+	g.colors = PackedColorArray([Color(3.0, 1.5, 0.35, 0.9), Color(2.6, 0.6, 0.05, 0.8), Color(1.5, 0.3, 0.05, 0.5),
+		Color(0.55, 0.48, 0.46, 0.16), Color(0.5, 0.48, 0.5, 0.0)])
 	return g
 
 func _make_plume() -> CPUParticles3D:
@@ -347,7 +400,7 @@ func _make_exhaust_smoke() -> CPUParticles3D:
 	e.scale_amount_curve = sc
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.3, 0.5, 1.0])
-	g.colors = PackedColorArray([Color(0.3, 0.27, 0.28, 0.0), Color(0.3, 0.27, 0.28, 0.0), Color(0.28, 0.27, 0.3, 0.28), Color(0.25, 0.25, 0.3, 0.0)])
+	g.colors = PackedColorArray([Color(0.7, 0.68, 0.7, 0.0), Color(0.7, 0.68, 0.7, 0.0), Color(0.66, 0.65, 0.7, 0.14), Color(0.6, 0.6, 0.66, 0.0)])
 	e.color_ramp = g
 	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(e)
@@ -400,7 +453,7 @@ func _make_smoke(at: Vector3) -> CPUParticles3D:
 	sc.add_point(Vector2(0, 0.35)); sc.add_point(Vector2(1, 1.8))
 	e.scale_amount_curve = sc
 	var g := Gradient.new()
-	g.set_color(0, Color(0.93, 0.93, 0.96, 0.55))
+	g.set_color(0, Color(0.93, 0.93, 0.96, 0.3))
 	g.set_color(1, Color(0.85, 0.85, 0.9, 0.0))
 	e.color_ramp = g
 	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -484,7 +537,13 @@ func set_shadows(on: bool) -> void:
 		if n is MeshInstance3D and n != flame and n != shield:
 			(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+# a resting pose for the lobby showroom: no effects, wheels still
+func pose() -> void:
+	body.rotation = Vector3.ZERO
+	for s in sparks: s.visible = false
+
 func sync(k: Kart, dt: float, time: float) -> void:
+	for w in wheel_spinners: (w as Node3D).rotation.x += k.speed * dt / 0.5
 	var st := k.stats
 	var bob: float = st.hover + sin(time * 3 + k.x) * 0.12 if st.hover > 0 else 0.0
 	root.position = Vector3(k.x, k.ground_y + k.y + bob, k.z)
@@ -536,6 +595,7 @@ func sync(k: Kart, dt: float, time: float) -> void:
 		flame_light.omni_range = 5.0 + 2.0 * kick
 	if rocket != null: rocket.visible = boosting
 	shield.visible = k.shield_time > 0
+	if own_shield != null: own_shield.visible = shield.visible
 	if shield.visible:
 		_shield_mat.albedo_color.a = 0.1 + sin(time * 10) * 0.04
 		if emblem != null: emblem.rotation.y = time * 2.5

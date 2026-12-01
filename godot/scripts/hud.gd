@@ -2,7 +2,7 @@
 class_name Hud
 extends Control
 
-const BTN_COLORS = {A = Color("#3fb950"), B = Color("#e5484d"), X = Color("#2f81f7"), Y = Color("#e3b341")}
+const BTN_COLORS = {A = Color("#3fb950"), B = Color("#e5484d"), X = Color("#2f81f7"), Y = Color("#e3b341"), Menu = Color("#5b6070")}
 
 var kart: Kart
 var pc: Color
@@ -19,6 +19,7 @@ var center: Label
 var drift: Control
 var minimap: MiniMap
 var msg := ""
+var _roll_last := -1
 var msg_time := 0.0
 
 static var font_title: Font
@@ -129,6 +130,7 @@ func _layout() -> void:
 	var ib := em * 2.8
 	item_box.size = Vector2(ib, ib)
 	item_box.position = Vector2(size.x / 2 - ib / 2, em * 0.5)
+	item_box.pivot_offset = Vector2(ib, ib) / 2
 	item_icon.position = Vector2(ib * 0.1, ib * 0.1)
 	item_icon.size = Vector2(ib * 0.8, ib * 0.8)
 	item_name.size = Vector2(em * 10, em)
@@ -169,7 +171,21 @@ func refresh(dt: float, game) -> void:
 	place_l.text = str(k.place)
 	candy_l.text = "Candy %d/%d" % [k.candy, Kart.CANDY_MAX] if k.candy > 0 else ""
 	place_suf.text = ordinal_suffix(k.place)
-	if k.item != null:
+	if k.roll_time > 0:
+		# the roulette: flick through the item pictures, slowing down before it lands
+		var ids: Array = Items.ITEMS.keys()
+		var t: float = 1.1 - k.roll_time
+		var n := int(floor(t * 14.0 - t * t * 4.0))
+		var pick: String = ids[posmod(n + kart.player_index * 3, ids.size())]
+		item_icon.texture = Roster.portrait(Items.ITEMS[pick].icon)
+		item_icon.modulate = Color.WHITE
+		item_name.text = ""
+		if n != _roll_last:
+			_roll_last = n
+			if game.sfx != null: game.sfx.play("tick", k, 0.45)
+		item_box.scale = Vector2.ONE * (1.0 + 0.06 * sin(t * 40.0))
+	elif k.item != null:
+		item_box.scale = Vector2.ONE
 		var info: Dictionary = Items.ITEMS[k.item]
 		item_icon.texture = Roster.portrait(info.icon)
 		item_name.text = info.name + (" ×%d" % k.item_count if k.item_count > 1 else "")
@@ -177,6 +193,7 @@ func refresh(dt: float, game) -> void:
 		var far: bool = k.item == "lasso" and game.items.lasso_target(k, game) == null
 		item_icon.modulate = Color(1, 1, 1, 0.35) if far else Color.WHITE
 	else:
+		item_box.scale = Vector2.ONE
 		item_icon.texture = null
 		item_name.text = ""
 	msg_time -= dt

@@ -58,6 +58,17 @@ const WHEELS = [
 	{id = "bouncy", name = "Bouncy Balloons", desc = "Quick and nimble, but light", bars = {accel = 2, handling = 2, speed = -2, weight = -2}},
 ]
 
+# Paint jobs for the ride. The first two are open from the start; the rest are unlocked by playing cups
+# (SaveData.paint_unlocked). "tint" multiplies the ride's own texture.
+const PAINTS = [
+	{id = "classic", name = "Racer Colors", desc = "Matches your racer"},
+	{id = "pearl", name = "Pearl White", desc = "Clean and shiny", tint = Color("#ffffff"), roughness = 0.25, metallic = 0.2},
+	{id = "midnight", name = "Midnight Blue", desc = "Finish a cup to unlock", tint = Color("#5d73ff"), roughness = 0.3, metallic = 0.4, unlock = "cups1"},
+	{id = "ruby", name = "Ruby Red", desc = "Finish 3 cups to unlock", tint = Color("#ff4a5c"), roughness = 0.3, metallic = 0.4, unlock = "cups3"},
+	{id = "gold", name = "Solid Gold", desc = "Win a cup to unlock", tint = Color("#ffe066"), roughness = 0.28, metallic = 0.35, unlock = "gold"},
+	{id = "dino", name = "Dino Green", desc = "Win a cup on T-Rex level to unlock", tint = Color("#6ef06a"), roughness = 0.35, metallic = 0.3, unlock = "trex"},
+]
+
 # weight class of each racer
 const CLASSES = {
 	light = {name = "Light", bars = {accel = 1, handling = 1, speed = -1, weight = -3}},
@@ -95,6 +106,20 @@ static func stats_from(veh_i: int, b: Dictionary) -> Dictionary:
 
 static func build_stats(char_i: int, veh_i: int, eng_i: int, whl_i: int) -> Dictionary:
 	return stats_from(veh_i, bars(char_i, veh_i, eng_i, whl_i))
+
+static func paint(id: String) -> Dictionary:
+	for p in PAINTS:
+		if p.id == id: return p
+	return PAINTS[0]
+
+static func index_of(list: Array, id: String) -> int:
+	for i in list.size():
+		if list[i].id == id: return i
+	return 0
+
+static func part_icon(kind: String, id: String) -> Texture2D:
+	var path := "res://icons/%s-%s.png" % [kind, id]
+	return load(path) if ResourceLoader.exists(path) else null
 
 static func portrait(id: String) -> Texture2D:
 	var path := "res://icons/%s.jpg" % id

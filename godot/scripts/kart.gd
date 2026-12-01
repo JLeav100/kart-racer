@@ -102,6 +102,11 @@ var b_lat := 0.0
 var item_count := 0      # items with several uses (Dino Eggs)
 var item_held := false   # holding the item button: the item trails behind you and blocks one hit
 var item_hold_time := 0.0
+var roll_time := 0.0     # the item roulette is spinning (seconds left)
+var roll_item = null     # what the roulette will land on
+var lap_start := 0.0     # race time this lap began
+var best_lap := INF
+var entrant := -1        # index in the cup's entrants
 var aim := 0.0           # stick up = throw forward (+1), stick down = drop backward (-1)
 var bolt_time := 0.0     # Frankie's Bolt: big and electric
 var ghostly_time := 0.0  # Ghost Mode item: see-through, pass through things
