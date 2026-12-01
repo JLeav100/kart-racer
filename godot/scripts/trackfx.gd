@@ -37,12 +37,31 @@ func _init(t: Track, r: Node3D, set_pieces: Array) -> void:
 			root.add_child(obj)
 			var warn: MeshInstance3D = null
 			if g.type == "popper":
-				warn = Creakwood.cyl(g.r + 0.6, g.r + 0.6, 0.02, 24, TrackBuilder.glow(Color("#7dff9a"), 2.0, {alpha = 0.55}))
+				# disturbed earth (no glowing circle): a dark mound of soil shows where a grave is about to pop
+				warn = Creakwood.cyl(g.r * 0.5, g.r * 0.95, 0.18, 12, TrackBuilder.lit(Color("#4a3424"), {roughness = 1.0}))
 				warn.position = Vector3(p.x, p.y + 0.09, p.z)
 				warn.visible = false
 				warn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				root.add_child(warn)
-			hazards.append({group = g, item = it, obj = obj, warn = warn, bx = p.x, by = p.y, bz = p.z, heading = p.heading, state = {}})
+			var ring: MeshInstance3D = null
+			if g.has("wave"):
+				# the shockwave a landing pumpkin sends out: a glowing ring that rolls outward along the road
+				ring = MeshInstance3D.new()
+				var tor := TorusMesh.new()
+				tor.inner_radius = 0.82; tor.outer_radius = 1.0; tor.rings = 40; tor.ring_segments = 6
+				ring.mesh = tor
+				var rm := StandardMaterial3D.new()
+				rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				rm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+				rm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				rm.albedo_color = Color(1.0, 0.55, 0.15, 0.0)
+				ring.material_override = rm
+				ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				ring.position = Vector3(p.x, p.y + 0.15, p.z)
+				ring.visible = false
+				root.add_child(ring)
+			hazards.append({group = g, item = it, obj = obj, warn = warn, ring = ring, bx = p.x, by = p.y, bz = p.z, heading = p.heading, state = {}})
 	# the approved wisp art, as a glowing picture that always faces you
 	var wm := Creakwood.art_mat("res://textures/wisp.png", 0.7)
 	wm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
@@ -85,6 +104,16 @@ func _hazard_position(h: Dictionary, t: float) -> Dictionary:
 		var k: float = abs(sin(PI * (t + it.get("phase", 0.0)) / g.period))
 		out.x = h.bx; out.z = h.bz; out.h = g.height * k
 		out.solid = out.h < g.solidBelow
+		if g.has("wave"):
+			# time since the last landing; the ring grows from the pumpkin out to wave.r over wave.time seconds
+			var age := fposmod(t + it.get("phase", 0.0), g.period)
+			var wv: Dictionary = g.wave
+			out.wave_on = age < wv.time and t > 0.05
+			var f: float = clampf(age / wv.time, 0.0, 1.0)
+			out.wave_r = g.r * 0.8 + (wv.r - g.r * 0.8) * (1.0 - (1.0 - f) * (1.0 - f))
+			out.wave_a = 1.0 - f
+			out.landed = out.wave_on and not out.get("was_on", false)
+			out.was_on = out.wave_on
 	elif g.type == "orbiter":
 		var every: float = g.get("every", 8.0)
 		var pause: float = g.get("pause", 1.0)
@@ -119,6 +148,13 @@ func update_hazards(t: float) -> void:
 			var sq: float = 1.0 - (0.4 - s.h) * 0.6 if s.h < 0.4 else 1.0
 			h.obj.scale = Vector3(1.0 / sqrt(sq), sq, 1.0 / sqrt(sq))
 			h.obj.rotation.y = h.heading + PI
+			if h.ring != null:
+				h.ring.visible = s.wave_on
+				if s.wave_on:
+					h.ring.scale = Vector3(s.wave_r, 1.0 + s.wave_a * 1.5, s.wave_r)
+					(h.ring.material_override as StandardMaterial3D).albedo_color.a = 0.85 * s.wave_a
+				if s.landed and sfx != null:
+					sfx.play_at("bump", Vector3(s.x, h.by, s.z), 0.7, 30.0)
 		elif g.type == "popper":
 			h.obj.visible = s.h > 0.02
 			h.obj.position.y = h.by - g.height + s.h
@@ -130,6 +166,21 @@ func _collide_hazards(k: Kart, dt: float) -> void:
 	var ky := k.ground_y + k.y
 	for h in hazards:
 		var s: Dictionary = h.state
+		if s.get("wave_on", false) and k.y < 0.5 and abs(ky - h.by) < 3:
+			# driving into a pumpkin's shockwave spins you out (hop over it, or wait for it to pass)
+			var wd := Vector2(k.x - s.x, k.z - s.z).length()
+			var band: float = 0.55 + k.stats.radius
+			var wkey: String = h.group.name + "_wave"
+			if abs(wd - s.wave_r) < band and wd > h.group.r and k.hazard_immune.get(wkey, 0.0) <= 0:
+				k.hazard_immune[wkey] = 1.2
+				if k.shield_time > 0:
+					k.events.append("bump")
+				else:
+					k.spin_time = max(k.spin_time, 0.9); k.stun_time = max(k.stun_time, 0.7)
+					k.speed *= 0.7
+					k.drifting = false
+					k.events.append("slip")
+					k.events.append("hit:" + h.group.name)
 		if not s.solid: continue
 		if abs(ky - h.by) > 3: continue
 		var g: Dictionary = h.group
@@ -150,6 +201,11 @@ func _collide_hazards(k: Kart, dt: float) -> void:
 			continue
 		k.speed *= g.slow
 		k.apply_impulse(nx * g.push, nz * g.push)
+		if g.get("spin", false):
+			# a proper spin-out (the suits of armor in the Entrance Hall)
+			k.spin_time = max(k.spin_time, 0.9); k.stun_time = max(k.stun_time, 0.8)
+			k.drifting = false
+			k.events.append("slip")
 		k.events.append("bonk")
 		k.events.append("hit:" + g.name)
 	for key in k.hazard_immune.keys(): k.hazard_immune[key] -= dt
@@ -284,6 +340,8 @@ func _update_carry(k: Kart, dt: float) -> void:
 		carries.erase(k)
 
 # visuals, once per rendered frame
+var sfx = null # set by the game, so set pieces can make sounds in the world
+
 func animate(dt: float, time: float, race_time: float, humans: Array, karts: Array) -> void:
 	for w in wisps:
 		w.mesh.position.y = w.y + 1.1 + sin(time * 3 + w.at) * 0.3
@@ -291,7 +349,7 @@ func animate(dt: float, time: float, race_time: float, humans: Array, karts: Arr
 	midnight = false
 	for h in humans:
 		if h.lap >= laps and not h.finished: midnight = true
-	var ctx := {dt = dt, time = time, race_time = race_time, humans = humans, karts = karts, midnight = midnight}
+	var ctx := {dt = dt, time = time, race_time = race_time, humans = humans, karts = karts, midnight = midnight, sfx = sfx}
 	for p in pieces: p.call(ctx)
 
 # The look of a room for one player's view: fog color/distance, ambient light (and the gallery blackout).

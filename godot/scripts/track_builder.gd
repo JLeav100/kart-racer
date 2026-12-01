@@ -214,12 +214,25 @@ func build() -> void:
 	_build_pillars()
 	_build_start()
 
+# Direction to the moon in the sky (theme.moonFrom/moonTo: track distances; the moon sits beyond moonTo).
+func moon_dir(elevation := -1.0) -> Vector3:
+	var a := track.point_at(theme.get("moonFrom", 0.0))
+	var b := track.point_at(theme.get("moonTo", 30.0))
+	var h := Vector2(b.x - a.x, b.z - a.z).normalized()
+	var el: float = theme.get("moonElevation", 0.17) if elevation < 0 else elevation
+	return Vector3(h.x, el, h.y).normalized()
+
 func _build_sun() -> void:
 	sun = DirectionalLight3D.new()
 	sun.light_color = Color(theme.sunColor)
 	sun.light_energy = theme.sunIntensity * 0.75
-	# same direction as the web version: light from (-80, 140, 60)
-	sun.look_at_from_position(Vector3(-80, 140, 60), Vector3.ZERO, Vector3.UP)
+	if theme.has("moonTex"):
+		# moonlight: shadows fall away from the moon in the sky (a little higher than the moon so shadows stay short)
+		var md := moon_dir(0.9)
+		sun.look_at_from_position(md * 150.0, Vector3.ZERO, Vector3.UP)
+	else:
+		# same direction as the web version: light from (-80, 140, 60)
+		sun.look_at_from_position(Vector3(-80, 140, 60), Vector3.ZERO, Vector3.UP)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 140.0
@@ -308,18 +321,25 @@ func _build_road() -> void:
 	road.mesh = mesh
 	root.add_child(road)
 
+func _tex_mat(path: String, rough := 0.85) -> Material:
+	return mat("tex|" + path, func(): return textured(load(path), rough))
+
 func _chunk(accs: Dictionary, i0: int, i1: int, mid: int, d_mid: float, deck: bool, rocking: bool) -> void:
 	var surf = track.zone_at(def.get("surfaces"), d_mid)
 	var skey = surf.style if surf != null else null
 	var st := style_of(skey)
 	var sk := str(skey)
 	var interior = track.zone_at(def.get("interiors"), d_mid)
-	var road_m := mat("road|" + sk, func(): return textured(Tex.road(st), 0.8))
+	var road_m: Material
+	if st.has("roadTex"): road_m = _tex_mat(st.roadTex, st.get("roadRough", 0.6))
+	else: road_m = mat("road|" + sk, func(): return textured(Tex.road(st), 0.8))
 	var curb_m := mat("curb|" + sk, func(): return textured(Tex.curb(st), 0.7))
 	var wall_m: Material
+	var ist := {}
 	if interior != null:
-		var ist: Dictionary = def.styles[interior.style]
-		wall_m = mat("iwall|" + interior.style, func(): return textured(Tex.interior_wall(ist), 0.9))
+		ist = def.styles[interior.style]
+		if ist.has("wallTex"): wall_m = _tex_mat(ist.wallTex, 0.9)
+		else: wall_m = mat("iwall|" + interior.style, func(): return textured(Tex.interior_wall(ist), 0.9))
 	else:
 		wall_m = mat("wall|" + sk, func(): return textured(Tex.wall(st), 0.85))
 	var flat := flat_mat()
@@ -329,15 +349,28 @@ func _chunk(accs: Dictionary, i0: int, i1: int, mid: int, d_mid: float, deck: bo
 	var road_y := func(i, lat): return y_at(i, lat) + 0.03
 	var cy := func(i, lat): return y_at(i, lat) + 0.04
 	var sy := func(i, lat): return y_at(i, lat) + 0.02
-	strip(accs, "road|" + sk, road_m, i0, i1, func(i): return -track.hw[i], hwf, road_y, road_y, 10.0)
+	var rkey: String = "road|" + (st.roadTex if st.has("roadTex") else sk)
+	strip(accs, rkey, road_m, i0, i1, func(i): return -track.hw[i], hwf, road_y, road_y, st.get("roadRepeat", 10.0))
 	strip(accs, "curb|" + sk, curb_m, i0, i1, func(i): return -track.hw[i] - cw, func(i): return -track.hw[i], cy, cy, 3.0)
 	strip(accs, "curb|" + sk, curb_m, i0, i1, hwf, func(i): return track.hw[i] + cw, cy, cy, 3.0)
-	strip(accs, "flat", flat, i0, i1, func(i): return -track.wo[i], func(i): return -track.hw[i] - cw, sy, sy, 10.0, false, "up", Color(st.shoulder))
-	strip(accs, "flat", flat, i0, i1, func(i): return track.hw[i] + cw, wof, sy, sy, 10.0, false, "up", Color(st.shoulder))
+	if st.has("roadTex") and st.get("texShoulder", false):
+		strip(accs, rkey, road_m, i0, i1, func(i): return -track.wo[i], func(i): return -track.hw[i] - cw, sy, sy, st.get("roadRepeat", 10.0))
+		strip(accs, rkey, road_m, i0, i1, func(i): return track.hw[i] + cw, wof, sy, sy, st.get("roadRepeat", 10.0))
+	else:
+		strip(accs, "flat", flat, i0, i1, func(i): return -track.wo[i], func(i): return -track.hw[i] - cw, sy, sy, 10.0, false, "up", Color(st.shoulder))
+		strip(accs, "flat", flat, i0, i1, func(i): return track.hw[i] + cw, wof, sy, sy, 10.0, false, "up", Color(st.shoulder))
 	var wall_top: float = interior.wallH if interior != null else 1.2
+	# rooms can be wider than the drivable road: a low rail at the road's edge (the real wall for the karts),
+	# then a strip of floor for furniture and the room's walls further out
+	var outer: float = interior.get("outer", 0.0) if interior != null else 0.0
 	var bottom := func(i, lat): return y_at(i, lat) - 0.9 if (deck or rocking) else -0.3
 	var top := func(i, lat): return y_at(i, lat) + wall_top
+	# room walls start at the floor so their wallpaper and wainscot line up with it
+	var wall_bottom := (func(i, lat): return y_at(i, lat) - (0.9 if rocking else 0.02)) if (interior != null and ist.has("wallTex")) else bottom
 	var wkey: String = ("iwall|" + interior.style) if interior != null else ("wall|" + sk)
+	var rail_m: Material = null
+	if outer > 0:
+		rail_m = _tex_mat(ist.railTex, 0.7) if ist.has("railTex") else mat("rail|" + interior.style, func(): return lit(Color(ist.get("rail", "#2a1810")), {roughness = 0.5}))
 	for side in [-1.0, 1.0]:
 		# no wall where a shortcut branches off (wallGaps: {from, to, side})
 		var gapped := false
@@ -345,17 +378,41 @@ func _chunk(accs: Dictionary, i0: int, i1: int, mid: int, d_mid: float, deck: bo
 			if wg.side == side and track.in_range(d_mid, wg.from, wg.to): gapped = true
 		if gapped: continue
 		var off := func(i): return side * track.wo[i]
-		strip(accs, wkey, wall_m, i0, i1, off, off, bottom, top, 4.0, true, "side")
+		if outer > 0:
+			var rail_h: float = interior.get("railH", 1.0)
+			var rtop := func(i, lat): return y_at(i, lat) + rail_h
+			strip(accs, "rail|" + interior.style, rail_m, i0, i1, off, off, sy, rtop, 2.0, true, "side")
+			var cap := func(i, lat): return y_at(i, lat) + rail_h + 0.02
+			strip(accs, "flat", flat, i0, i1, func(i): return side * (track.wo[i] - 0.18), func(i): return side * (track.wo[i] + 0.18), cap, cap, 4.0, false, "up", Color(ist.get("railCap", "#c9a24a")))
+			var floor_m: Material = _tex_mat(ist.floorTex, 0.6) if ist.has("floorTex") else road_m
+			strip(accs, "floor|" + str(ist.get("floorTex", rkey)), floor_m, i0, i1, off, func(i): return side * (track.wo[i] + outer), sy, sy, st.get("roadRepeat", 10.0))
+			off = func(i): return side * (track.wo[i] + outer)
+		strip(accs, wkey, wall_m, i0, i1, off, off, wall_bottom, top, ist.get("wallRepeat", 4.0), true, "side")
 		if interior == null:
 			var cap_y := func(i, lat): return y_at(i, lat) + wall_top + 0.02
 			strip(accs, "flat", flat, i0, i1, func(i): return side * track.wo[i] - 0.35, func(i): return side * track.wo[i] + 0.35, cap_y, cap_y, 4.0, false, "up", Color(st.get("cap", st.wallB)))
+		elif ist.has("outsideTex"):
+			# the outside of the room: house siding, so the rooms read as parts of the manor from outside
+			var out_off := func(i): return side * (track.wo[i] + outer + 0.3)
+			var out_top := func(i, lat): return y_at(i, lat) + wall_top + 0.4
+			strip(accs, "out|" + ist.outsideTex, _tex_mat(ist.outsideTex, 0.85), i0, i1, out_off, out_off, bottom, out_top, 6.0, true, "side")
 	if deck or rocking or track.py[mid] > 1.5:
 		var uy := func(i, lat): return y_at(i, lat) - 0.9
-		strip(accs, "flat", flat, i0, i1, func(i): return -track.wo[i], wof, uy, uy, 10.0, false, "up", Color(st.get("under", "#2a2230")), true)
+		strip(accs, "flat", flat, i0, i1, func(i): return -track.wo[i] - outer - 0.3, func(i): return track.wo[i] + outer + 0.3, uy, uy, 10.0, false, "up", Color(st.get("under", "#2a2230")), true)
 	if interior != null:
-		var ry := func(i, lat): return y_at(i, lat) + interior.roofH
-		var roof_col := Color(def.styles[interior.style].roof)
-		strip(accs, "flat", flat, i0, i1, func(i): return -track.wo[i] - 0.2, func(i): return track.wo[i] + 0.2, ry, ry, 10.0, false, "up", roof_col, true)
+		var W := func(i): return track.wo[i] + outer + 0.2
+		var roof_m: Material = _tex_mat(ist.roofTex, 0.9) if ist.has("roofTex") else flat
+		var roof_key: String = ("roof|" + ist.roofTex) if ist.has("roofTex") else "flat"
+		var roof_col := Color(ist.roof)
+		if interior.get("gable", false):
+			# a slanted attic roof: from the top of each wall up to a ridge over the middle of the road
+			var eave := func(i, lat): return y_at(i, lat) + wall_top
+			var ridge := func(i, lat): return y_at(i, 0.0) + interior.roofH
+			for side in [-1.0, 1.0]:
+				strip(accs, roof_key, roof_m, i0, i1, func(i): return side * W.call(i), func(i): return 0.0, eave, ridge, 3.0, false, "up", roof_col, true)
+		else:
+			var ry := func(i, lat): return y_at(i, lat) + interior.roofH
+			strip(accs, roof_key, roof_m, i0, i1, func(i): return -W.call(i), W, ry, ry, ist.get("roofRepeat", 10.0), false, "up", roof_col, true)
 
 func _build_pillars() -> void:
 	var n := track.count

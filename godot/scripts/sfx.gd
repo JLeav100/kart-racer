@@ -29,6 +29,7 @@ const SOUNDS = {
 	spark1 = [["spark.ogg", 1.0, 0.55]], spark2 = [["spark.ogg", 1.12, 0.65]], spark3 = [["spark.ogg", 1.25, 0.75]],
 	wisp = [["wisp.ogg"]], rescue = [["rescue.ogg"]], rexsteps = [["rexsteps.ogg"]],
 	eggs = [["eggs.ogg"]], weed = [["weed.ogg"]], bat = [["bat.ogg"]], chicken = [["chicken-1.ogg"], ["chicken-2.ogg"]],
+	clocktick = [["clock-tick.ogg"]], clocktock = [["clock-tock.ogg"]],
 	hands = [["hands.ogg"]], ghost = [["ghost.ogg"]], sputter = [["sputter.ogg"]], throw = [["throw.ogg"]],
 }
 # sounds that are the player's own UI: not placed in the world, never echoed
@@ -167,6 +168,23 @@ func play(name: String, k = null, vol := 1.0) -> void:
 			g = _atten(d) * 0.8
 		if n_players > 1: g *= 0.85
 		_fire(s, L.bus, base * g * randf_range(0.92, 1.0), pitch, name)
+
+# a sound from a spot in the world (the clock tower's pendulum): each player hears it by their distance to it
+func play_at(name: String, pos: Vector3, vol := 1.0, reach := 70.0) -> void:
+	if paused: return
+	var list = SOUNDS.get(name)
+	if list == null: return
+	var e: Array = list[randi() % list.size()]
+	var s := _stream(e[0])
+	if s == null: return
+	var base: float = (e[2] if e.size() > 2 else 1.0) * vol * volume.sfx
+	for L in listeners:
+		var d: float = _pos(L.k).distance_to(pos)
+		if d > reach: continue
+		var t := clampf((d - 6.0) / (reach - 6.0), 0.0, 1.0)
+		var g := pow(1.0 - t, 2.0)
+		if n_players > 1: g *= 0.85
+		_fire(s, L.bus, base * g, 1.0, name)
 
 func _fire(s: AudioStream, bus: String, v: float, pitch: float, name: String) -> void:
 	if v < 0.01: return

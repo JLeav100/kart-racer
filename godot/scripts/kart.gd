@@ -261,8 +261,11 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		if drift_tier() > before: events.append("spark%d" % drift_tier())
 		# the back steps out: a small slide toward the outside while the nose points in. Kept small so the kart's
 		# path follows the corner you steer into (a big slide felt like being shoved to the outside of every drift).
-		var target_lat := -drift_dir * speed * (0.03 - 0.02 * s)
-		lat += (target_lat - lat) * min(1.0, 3.0 * dt)
+		# No sideways slide at all: the kart goes exactly where its nose and your stick send it. (Any outward
+		# slide read as the drift pulling you off line, so the swing is now only visual and kept small.)
+		lat *= exp(-st.grip * dt)
+		# ease into the drift turn over the hop instead of snapping round
+		trn *= min(1.0, 0.35 + drift_time * 4.0)
 	else:
 		trn = ctl.steer * turn_rate_for(st, speed)
 		lat *= exp(-st.grip * dt)
@@ -272,8 +275,9 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 			speed -= sign(speed) * hard * 9.0 * dt
 	heading -= trn * dir_sign * dt
 	# body swing: nose turns into the corner (about 30 to 40 degrees), springs back straight when you let go
-	var slip_target: float = -drift_dir * (0.58 + 0.14 * ctl.steer * drift_dir) if drifting else 0.0
-	slip_v += ((slip_target - slip) * 70.0 - slip_v * 12.0) * dt
+	var swing: float = 0.34 if st.lean < 0.3 else 0.2  # motorcycles lean into the corner instead of swinging round
+	var slip_target: float = -drift_dir * swing * (1.0 + 0.25 * ctl.steer * drift_dir) if drifting else 0.0
+	slip_v += ((slip_target - slip) * 40.0 - slip_v * 12.0) * dt
 	slip += slip_v * dt
 	steer_vis += ((drift_dir if drifting else float(ctl.steer)) - steer_vis) * min(1.0, 10 * dt)
 
