@@ -19,10 +19,21 @@ on GitHub Pages until this version is approved.
 Controls: stick or d-pad steers, **A** or right trigger is gas, **B** or left trigger is brake, either
 bumper hops and drifts, **X** uses an item (push the stick up to throw it forward or down to drop it behind;
 hold **X** with an oil slick, tumbleweed or dino egg to trail it behind you as a guard), **Y** turns the
-driving helper on or off in the lobby, **Menu** pauses.
+driving helper on or off in the lobby, **Menu** pauses (in the lobby it opens Settings).
 
-In the lobby each player moves up and down through Racer, Ride, Engine and Wheels and changes them with
-left and right; the six stat bars show the trade-offs. **X** changes how many computer racers join and a
+In the lobby each player has a turntable showing their ride. They move up and down through Racer, Ride, Engine,
+Wheels and Paint and change them with left and right: every engine and set of wheels looks different on the ride,
+and the six big stat bars flash green or red on whatever the last change made better or worse. More paint jobs
+unlock by playing cups.
+
+**Settings** (Menu in the lobby): music and effects volume, laps (1 to 5), items on or off, and how many races
+make a cup (1, 3 or 4). They're saved, along with best lap and race times, trophies and unlocked paint.
+
+**Cups:** races score points (10, 8, 6, 5, 4, 3, 2, 1). The first grid is shuffled; after that the leader starts at
+the back. The last race ends on the podium, and players in the top three get a trophy.
+
+**Pause** (Menu): only the player who paused controls the menu, and restarting or quitting asks first. If a
+controller drops out mid-race the game pauses until it reconnects (or press A to let the computer drive for them). **X** changes how many computer racers join and a
 bumper changes their level: **Pup** (easy, no drifting), **Wolf** (drifts and races hard) or **T-Rex**
 (drifts every corner, takes the shortcut, sneaky with items). In the pause menu, **Y** switches the graphics between Best and Faster (use Faster if
 four players feels slow). Keyboards work too for testing (WASD + Space + E, or the arrow keys + Enter).

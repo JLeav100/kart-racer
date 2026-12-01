@@ -3,6 +3,7 @@ class_name RacerModel
 extends RefCounted
 
 const TAG_LAYER_BASE := 1 # player i's tag is on render layer bit (1 + i); their own camera hides it
+const RACER_LAYER := 11    # every racer's own meshes (the contact shadow skips them)
 const OWN_LAYER_BASE := 12 # player i's "only I see this" effects (a faint shield) are on bit (12 + i)
 
 var root := Node3D.new()
@@ -172,7 +173,9 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look 
 	# soft contact shadow under the racer (real shadows come from the sun)
 	var sh := Decal.new()
 	sh.texture_albedo = _shadow_tex
-	sh.size = Vector3(3.0, 2.0, 3.6)
+	sh.size = Vector3(3.0, 0.9, 3.6)
+	# the shadow lands on the road only: on the racer's own body it showed as a black blob on the back
+	sh.cull_mask = 0xFFFFF & ~(1 << RACER_LAYER)
 	sh.position.y = 0.0
 	sh.modulate = Color(1, 1, 1, 0.8)
 	sh.upper_fade = 0.5
@@ -238,7 +241,9 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look 
 	plume = _make_plume()
 	exhaust_smoke = _make_exhaust_smoke()
 
-	if Models.has("rocket"):
+	# (the strapped-on rocket model is no longer shown on boosts: from behind it read as a big black ball;
+	#  the flame now comes straight out of the engine you picked)
+	if false and Models.has("rocket"):
 		rocket = Node3D.new()
 		var rm := Models.model_node("rocket", {height = 1.8, floor = false})
 		rm.rotation.x = PI / 2 # nose forward
@@ -265,6 +270,7 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look 
 		emblem.position.y = 1.5
 		shield.add_child(emblem)
 
+	_tag_racer_layer()
 	if player_index >= 0:
 		# everyone else sees your full bubble; from your own camera it is a faint shimmer so you can still see the road
 		for n in [shield] + shield.find_children("*", "VisualInstance3D", true, false):
@@ -298,6 +304,10 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look 
 		tag.position.y = 2.9
 		tag.layers = 1 << (TAG_LAYER_BASE + player_index)
 		root.add_child(tag)
+
+func _tag_racer_layer() -> void:
+	for n in body.find_children("*", "VisualInstance3D", true, false):
+		if n is GeometryInstance3D: (n as VisualInstance3D).layers = 1 << RACER_LAYER
 
 var _see_through := 0.0
 var _trail: Node3D = null

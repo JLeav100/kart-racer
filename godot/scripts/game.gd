@@ -329,9 +329,10 @@ func _layout_views() -> void:
 			v.container.position = rects[i].position
 			v.container.size = rects[i].size
 	for i in huds.size():
+		if i >= rects.size(): break
 		huds[i].position = rects[i].position
 		huds[i].size = rects[i].size
-	if overview != null:
+	if overview != null and rects.size() > 3:
 		var r: Rect2 = rects[3]
 		var h := r.size.y * 0.8
 		var w: float = min(h * overview.aspect(), r.size.x * 0.9)
@@ -1221,6 +1222,7 @@ func step_race(dt: float) -> void:
 				var ahead: float = k.progress - ref
 				var sk: Dictionary = k.skill if not k.skill.is_empty() else AI.SKILLS.pup
 				k.speed_scale = k.base_scale * clampf(1.0 - ahead * 0.0011, sk.catch[0], sk.catch[1])
+		if k.is_human and k.branch == null and (k.assist or test.has("assistbots")): _helper_safety(k, ctl)
 		if can_drive and k.item != null and not k.finished and k.branch == null:
 			var wants: bool
 			if k.is_human and not test.has("botplayers") and not test.has("assistbots"):
@@ -1281,6 +1283,37 @@ func step_race(dt: float) -> void:
 	if all_done:
 		end_timer += dt
 		if end_timer > 3 and state == "race": show_results()
+
+# The driving helper looks out for the bouncing pumpkins: it steers around them and hops their shockwave,
+# so little ones aren't spun out every few seconds. (Players without the helper still have to dodge.)
+func _helper_safety(k: Kart, ctl: Dictionary) -> void:
+	var L := track.length
+	for h in fx.hazards:
+		var g: Dictionary = h.group
+		if g.type != "hopper": continue
+		var it: Dictionary = h.item
+		var ahead: float = fposmod(float(it.at) - k.track_dist, L)
+		if ahead > -1.0 and ahead < 34.0 and abs(k.track_lateral - float(it.lateral)) < g.r + 3.4:
+			var hw: float = track.half_width_at(k.track_index) - 1.2
+			var side := 1.0 if k.track_lateral >= float(it.lateral) else -1.0
+			var want: float = float(it.lateral) + side * (g.r + 3.8)
+			if abs(want) > hw:
+				side = -side
+				want = float(it.lateral) + side * (g.r + 3.8)
+			want = clampf(want, -hw, hw)
+			ctl.steer = AI.steer_toward(k, track, want, AI.look_ahead(k, track, 6, 0.4))
+		# if it still clips one, it bounces off gently instead of spinning out
+		if abs(ahead) < 5.0 or ahead > L - 3.0: k.hazard_immune[g.name] = max(k.hazard_immune.get(g.name, 0.0), 0.4)
+		var s: Dictionary = h.state
+		if g.has("wave") and s.has("x"):
+			var wd := Vector2(k.x - s.x, k.z - s.z).length()
+			# anywhere the shockwave can reach, it rolls under the helper's kart (a ring can start and hit in one step,
+			# so this can't wait until it is visible)
+			if wd < float(g.wave.r) + 4.0: k.hazard_immune[g.name + "_wave"] = 0.3
+			if s.get("wave_on", false) and wd > g.r and wd > s.wave_r - 0.6 and wd - s.wave_r < 3.5:
+				if k.y <= 0.0001 and k.get_meta("helper_hop", -10.0) < race_time - 0.8:
+					k.vy = 3.4
+					k.set_meta("helper_hop", race_time)
 
 # Rocket start: press the gas while the "1" is showing. Holding it from the very start makes the engine sputter.
 func _countdown_gas() -> void:
@@ -1768,7 +1801,8 @@ func show_podium() -> void:
 	# move the card to the right side so the podium shows
 	var center: CenterContainer = results_ui.get_child(results_ui.get_child_count() - 1)
 	center.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	center.offset_left = -get_viewport().get_visible_rect().size.x * 0.34
+	center.offset_left = -get_viewport().get_visible_rect().size.x * 0.3
+	center.offset_right = -get_viewport().get_visible_rect().size.x * 0.02
 	results_ui.color = Color(0, 0, 0, 0)
 	results_ui.visible = true
 
@@ -1782,8 +1816,9 @@ func update_podium(dt: float) -> void:
 		var side := Vector3(cos(root.rotation.y), 0, -sin(root.rotation.y))
 		var ease_in: float = min(1.0, results_time / 2.5)
 		var dist: float = lerp(16.0, 11.0, ease_in * ease_in * (3 - 2 * ease_in))
-		var target := root.position + Vector3(0, 1.9, 0) - side * 1.8
-		cam.position = target + fwd * dist + Vector3(0, 1.6, 0) - side * 0.5
+		# aim a little to one side so the stage sits left of the standings card
+		var target := root.position + Vector3(0, 1.9, 0) + side * 3.2
+		cam.position = target + fwd * dist + Vector3(0, 1.6, 0)
 		cam.look_at(target)
 		cam.fov = 50
 		for pm in podium_models:
@@ -1971,7 +2006,7 @@ func _run_autotest() -> void:
 			for k in karts:
 				for e in k.events:
 					events[e] = events.get(e, 0) + 1
-					if e.begins_with("spark") or e == "boost":
+					if e.begins_with("spark") or e == "boost" or e.begins_with("hit:"):
 						if not per.has(k): per[k] = {}
 						per[k][e] = per[k].get(e, 0) + 1
 				k.events.clear()
