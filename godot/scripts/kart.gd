@@ -195,7 +195,8 @@ static func turn_rate_for(st: Dictionary, spd: float) -> float:
 # Stick neutral holds a steady medium arc; into the turn tightens it a lot, away from the turn opens it out
 # to almost straight. That wide range is what lets you shape a drift around a whole corner.
 static func drift_rate_for(st: Dictionary, s: float) -> float:
-	var k: float = 0.62 + (0.5 * s if s >= 0 else 0.52 * s)
+	# never fully straight, so drifts pay off in corners, not by weaving down a straight
+	var k: float = 0.62 + (0.5 * s if s >= 0 else 0.32 * s)
 	return st.turn * st.drift * k
 
 func top_speed() -> float:
@@ -272,6 +273,8 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		drift_trn = ctl.steer * turn_rate_for(st, speed)
 		# the back kicks out with a little overshoot, so starting a drift has a snap to it
 		slip_v -= drift_dir * (5.0 if st.lean < 0.3 else 2.5)
+		# and the kart carries a little outward for a moment, so the drift has weight (fades in about 0.2 s)
+		lat -= drift_dir * 1.6
 	if drifting and (not ctl.drift or speed < 7):
 		var tier := drift_tier()
 		drifting = false

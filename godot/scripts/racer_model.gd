@@ -518,7 +518,7 @@ func _drift_fx(k: Kart) -> void:
 		var e := spray[i]
 		e.emitting = on_road
 		if on_road:
-			e.color = Color(col.r * 2.2, col.g * 2.2, col.b * 2.2)
+			e.color = Color(col.r * 1.35, col.g * 1.35, col.b * 1.35) # strong, readable tier colors (more washed them out to white)
 			e.initial_velocity_max = 5.0 + tier * 2.0
 			e.scale_amount_max = 1.0 + tier * 0.35
 		smoke[i].emitting = on_road and not k.offroad
@@ -571,7 +571,8 @@ func _animate_driver(k: Kart, dt: float, time: float) -> void:
 	# glance at whoever is right alongside (Kart.glance is set by the game each frame), otherwise look ahead.
 	# In a drift, look into the corner.
 	var want: float = k.glance
-	if k.drifting: want = k.drift_dir * -0.2
+	if k.drifting: want = k.drift_dir * -0.15
+	want = clampf(want, -0.3, 0.3) # small turns: big swivels looked odd on a seated model
 	_glance += (want - _glance) * min(1.0, 5.0 * dt)
 	var speed_f: float = clampf(abs(k.speed) / 25.0, 0.0, 1.0)
 	var r := Vector3.ZERO
@@ -585,10 +586,10 @@ func _animate_driver(k: Kart, dt: float, time: float) -> void:
 	if _cheer > 0:
 		# a little bounce and a wiggle: "got 'em!"
 		var c := _cheer / 0.7
-		pos.y += abs(sin(c * PI * 3)) * 0.14
-		r.z += sin(c * PI * 4) * 0.18
+		pos.y += abs(sin(c * PI * 3)) * 0.05
+		r.z += sin(c * PI * 4) * 0.1
 	if _flinch > 0:
-		r.y += sin(_flinch * 40.0) * 0.25 * (_flinch / 0.5)
+		r.y += sin(_flinch * 40.0) * 0.12 * (_flinch / 0.5)
 		r.x += 0.15 * (_flinch / 0.5)
 	if not driver_pivot.has_meta("seat_y"): driver_pivot.set_meta("seat_y", driver_pivot.position.y)
 	driver_pivot.rotation = r
@@ -620,15 +621,19 @@ func sync(k: Kart, dt: float, time: float) -> void:
 	body.rotation = br
 	var sq := min(1.0, k.squash_time / 0.3) if k.squash_time > 0 else 0.0
 	body.scale = Vector3(1 + 0.45 * sq, 1 - 0.7 * sq, 1 + 0.45 * sq)
+	# the hop: a quick stretch on takeoff, like a spring
+	if sq == 0.0 and k.hop_time < 0.12:
+		var hs: float = sin(k.hop_time / 0.12 * PI) * 0.1
+		body.scale = Vector3(1 - hs * 0.5, 1 + hs, 1 - hs * 0.5)
 	if spin != null: spin.rotation.y += dt * 4
 	var tier := k.drift_tier()
-	var show_sparks := k.drifting and k.y < 0.1
+	var show_sparks := k.drifting and k.y < 0.5
 	for s in sparks:
 		s.visible = show_sparks
 		if show_sparks:
 			var col: Color = Kart.DRIFT_TIERS[tier].color
-			s.modulate = Color(col.r * 2.5, col.g * 2.5, col.b * 2.5)
-			var sc := (0.7 + tier * 0.25 if tier > 0 else 0.35) * (0.7 + randf() * 0.6)
+			s.modulate = Color(col.r * 1.4, col.g * 1.4, col.b * 1.4)
+			var sc := (0.9 + tier * 0.3 if tier > 0 else 0.35) * (0.75 + randf() * 0.5)
 			s.scale = Vector3.ONE * sc
 	_drift_fx(k)
 	var boosting: bool = k.boost_time > 0

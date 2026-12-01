@@ -1545,7 +1545,7 @@ func handle_events() -> void:
 							if e.substr(4) in HINTS: flash(k, e.substr(4), 1.3)
 						elif e.begins_with("spark"):
 							sfx.play(e, k)
-							input.rumble(k.device_id, 0.1, 0.4, 60)
+							input.rumble(k.device_id, 0.35, 0.6, 140) # a clear buzz for each new spark color
 		else:
 			# computer racers: players driving near them hear it
 			for e in k.events: sfx.kart_event(e, k)
@@ -1984,7 +1984,7 @@ func update_cam(i: int, k: Kart, dt: float) -> void:
 	var cam: Camera3D = v.camera
 	if not v.ready: v.yaw = k.heading
 	var d := wrapf(k.heading - v.yaw, -PI, PI)
-	v.yaw += d * min(1.0, (3.4 if k.drifting else 6.0) * dt)
+	v.yaw += d * min(1.0, (5.2 if k.drifting else 6.0) * dt) # keep the corner exit in view
 	var dist := 7.2
 	var h := 3.1
 	# in a drift the camera slides a little to the outside of the turn, so you see the kart side-on as it swings round
