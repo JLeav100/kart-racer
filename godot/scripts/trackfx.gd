@@ -166,7 +166,7 @@ func _collide_hazards(k: Kart, dt: float) -> void:
 	var ky := k.ground_y + k.y
 	for h in hazards:
 		var s: Dictionary = h.state
-		if s.get("wave_on", false) and k.y < 0.15 and abs(ky - h.by) < 3:
+		if s.get("wave_on", false) and abs(ky - h.by) < 3:
 			# driving into a pumpkin's shockwave knocks you into a wobble. Any hop clears it (you only need to be
 			# off the ground as the ring passes), or go round it on the far side of the road.
 			var wd := Vector2(k.x - s.x, k.z - s.z).length()
@@ -174,7 +174,10 @@ func _collide_hazards(k: Kart, dt: float) -> void:
 			var wkey: String = h.group.name + "_wave"
 			if abs(wd - s.wave_r) < band and wd > h.group.r and k.hazard_immune.get(wkey, 0.0) <= 0:
 				k.hazard_immune[wkey] = 1.2
-				if k.shield_time > 0:
+				# decided once, as the ring reaches you: if you're in the air (or mid-hop), it rolls under you
+				if k.y >= 0.15 or k.hop_time < 0.45:
+					pass
+				elif k.shield_time > 0:
 					k.events.append("bump")
 				else:
 					# a shorter, lighter knock than hitting the pumpkin itself

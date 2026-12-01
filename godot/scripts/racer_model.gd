@@ -36,7 +36,6 @@ var _glance := 0.0
 var _cheer := 0.0
 var _flinch := 0.0
 var _last_place := 0
-var _hop_vis := 0.0
 var engine_part: Node3D = null
 var lift := 0.0
 var own_shield: MeshInstance3D = null
@@ -578,7 +577,7 @@ func _animate_driver(k: Kart, dt: float, time: float) -> void:
 	var r := Vector3.ZERO
 	r.y = _glance
 	# lean into the turn (into the slide in a drift), lean forward when boosting
-	r.z = -k.steer_vis * 0.16 * speed_f
+	r.z = k.steer_vis * 0.16 * speed_f
 	r.x = (-0.1 if k.boost_time > 0 else 0.0) + clampf(-k.vy * 0.03, -0.12, 0.12)
 	var pos := Vector3.ZERO
 	# engine shake and a bump when landing

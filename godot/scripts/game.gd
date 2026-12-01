@@ -1343,6 +1343,7 @@ func _helper_safety(k: Kart, ctl: Dictionary) -> void:
 			if s.get("wave_on", false) and wd > g.r and wd > s.wave_r - 0.6 and wd - s.wave_r < 3.5:
 				if k.y <= 0.0001 and k.get_meta("helper_hop", -10.0) < race_time - 0.8:
 					k.vy = Kart.HOP_VY
+					k.hop_time = 0.0
 					k.set_meta("helper_hop", race_time)
 
 # Computer racers see the bouncing pumpkins coming too. How often they steer around one depends on their level
@@ -1369,6 +1370,7 @@ func _cpu_dodge(k: Kart, ctl: Dictionary) -> void:
 				if plans[wkey] and k.get_meta("helper_hop", -10.0) < race_time - 0.8:
 					# a well-timed hop clears the ring, exactly like a player's
 					k.vy = Kart.HOP_VY
+					k.hop_time = 0.0
 					k.set_meta("helper_hop", race_time)
 		var ahead: float = fposmod(float(it.at) - k.track_dist, L)
 		if ahead < 0.5 or ahead > 30.0 or abs(k.track_lateral - float(it.lateral)) > g.r + 3.0: continue
@@ -1469,7 +1471,8 @@ func _update_glances() -> void:
 			var d2 := dx * dx + dz * dz
 			if d2 >= best: continue
 			var ang := atan2(dx * fz_ - dz * fx_, dx * fx_ + dz * fz_)
-			if abs(ang) < 0.5: continue # straight ahead: just keep driving
+			if abs(ang) < 0.5 or abs(ang) > 2.2: continue # ahead or behind: just keep driving
+			if abs(b.ground_y - a.ground_y) > 2.5: continue # on another level of the road
 			best = d2
 			want = clampf(ang, -0.75, 0.75)
 		a.glance = want
@@ -1521,6 +1524,7 @@ func handle_events() -> void:
 					"bonk": sfx.play("bonk", k); input.rumble(k.device_id, 0.8, 0.4, 150)
 					"bump": sfx.play("bump", k, 0.7); input.rumble(k.device_id, 0.5, 0.3, 100)
 					"land": sfx.play("land", k); input.rumble(k.device_id, 0.6, 0.3, 120)
+					"hopland": sfx.play("land", k, 0.3); input.rumble(k.device_id, 0.15, 0.1, 60)
 					"launch": sfx.play("launch", k); input.rumble(k.device_id, 0.3, 0.6, 200)
 					"wisp": sfx.play("wisp", k)
 					"rescue": sfx.play("rescue", k)

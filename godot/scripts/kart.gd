@@ -60,8 +60,10 @@ var drift_held_prev := false
 var slip := 0.0       # how far the body swings sideways in a drift (radians, eased with a little overshoot)
 var drift_trn := 0.0  # the drift's turn rate, eased so the arc has weight instead of snapping to the stick
 var hop_time := 9.0   # seconds since the last hop
-var wheel_vis := 0.0
-var glance := 0.0     # where the driver looks (radians, + = left); set by the game when someone is alongside  # front wheels: steer normally, point to the outside (counter-steer) in a drift
+var wheel_vis := 0.0  # front wheels: steer normally, point to the outside (counter-steer) in a drift
+var glance := 0.0     # where the driver looks (radians, + = left); set by the game when someone is alongside
+var drift_latch := false # a hit cancelled the drift: let go of the button before a new one can start
+var _was_drifting := false
 var slip_v := 0.0
 var boost_time := 0.0
 var shield_time := 0.0
@@ -253,12 +255,16 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	var drift_pressed: bool = ctl.drift and not drift_held_prev
 	drift_held_prev = ctl.drift
 	# a real hop: about a third of a second in the air, high enough to clear a pumpkin's shockwave
-	if drift_pressed and grounded:
+	# something knocked you out of the drift (a hit, a spin): you have to let go and press again
+	if _was_drifting and not drifting and ctl.drift: drift_latch = true
+	if not ctl.drift: drift_latch = false
+	var can_drift: bool = not drift_latch and spin_time <= 0 and stun_time <= 0
+	if drift_pressed and grounded and hop_time > 0.55 and can_drift:
 		vy = HOP_VY
 		hop_time = 0.0
 		events.append("hop")
 	hop_time += dt
-	if ctl.drift and not drifting and abs(ctl.steer) > 0.3 and speed > 9:
+	if ctl.drift and can_drift and not drifting and abs(ctl.steer) > 0.3 and speed > 9:
 		drifting = true
 		drift_dir = sign(ctl.steer)
 		drift_time = 0
@@ -272,6 +278,7 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		if tier > 0 and speed >= 7: give_boost(DRIFT_TIERS[tier].boost * stats.drift)
 		# straighten up with a kick back the other way
 		slip_v += drift_dir * (3.0 + tier)
+	_was_drifting = drifting
 
 	# --- steering ---
 	var abs_s: float = abs(speed)
@@ -336,7 +343,8 @@ func follow_ground(main: Track, dt: float) -> void:
 	ground_y = g; ground_ok = true
 	y = ab - g
 	if not hole and y <= 0.05 and y > -2.5 and vy <= gv + 0.5:
-		if air_time > 0.35: events.append("land")
+		if air_time > 0.35 and hop_time > 0.6: events.append("land")
+		elif air_time > 0.2: events.append("hopland") # a soft touchdown after a hop
 		y = 0
 		vy = clampf(gv, -15, 15)
 		air_time = 0
