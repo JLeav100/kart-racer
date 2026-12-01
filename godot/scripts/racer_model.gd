@@ -28,6 +28,15 @@ var shield: MeshInstance3D
 var emblem: Node3D = null
 var tag: Label3D = null
 var wheel_spinners: Array = []
+var wheel_steerers: Array = []
+# the driver comes alive: leans into turns, glances at racers alongside, cheers when passing, wobbles when hit
+var driver: Node3D = null
+var driver_pivot: Node3D = null
+var _glance := 0.0
+var _cheer := 0.0
+var _flinch := 0.0
+var _last_place := 0
+var _hop_vis := 0.0
 var engine_part: Node3D = null
 var lift := 0.0
 var own_shield: MeshInstance3D = null
@@ -142,6 +151,7 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look 
 	var wh := RideParts.wheels_node(look.get("wheels", "standard"), vehicle.id)
 	body.add_child(wh.node)
 	wheel_spinners = wh.spinners
+	wheel_steerers = wh.steerers
 	lift = wh.lift
 	body.position.y = lift
 	engine_part = RideParts.engine_node(look.get("engine", "putt"), c.exhaust)
@@ -165,11 +175,14 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look 
 		lid.position.y = y - 0.02
 		body.add_child(lid)
 		body.add_child(dome)
-	var driver := Models.model_node(character.id, {height = character.seated})
+	driver = Models.model_node(character.id, {height = character.seated})
 	if driver != null:
-		driver.position = c.seat
+		# a pivot at the seat, so the driver turns and leans from the hips
+		driver_pivot = Node3D.new()
+		driver_pivot.position = c.seat
 		if c.has("driver_scale"): driver.scale = Vector3.ONE * c.driver_scale
-		body.add_child(driver)
+		driver_pivot.add_child(driver)
+		body.add_child(driver_pivot)
 
 	# soft contact shadow under the racer (real shadows come from the sun)
 	var sh := Decal.new()
@@ -548,6 +561,40 @@ func set_shadows(on: bool) -> void:
 		if n is MeshInstance3D and n != flame and n != shield:
 			(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+func _animate_driver(k: Kart, dt: float, time: float) -> void:
+	if driver_pivot == null: return
+	# reactions
+	if _last_place != 0 and k.place < _last_place and not k.finished: _cheer = 0.7
+	_last_place = k.place
+	if k.spin_time > 0.3 or k.stun_time > 0.3: _flinch = 0.5
+	_cheer = max(0.0, _cheer - dt)
+	_flinch = max(0.0, _flinch - dt)
+	# glance at whoever is right alongside (Kart.glance is set by the game each frame), otherwise look ahead.
+	# In a drift, look into the corner.
+	var want: float = k.glance
+	if k.drifting: want = k.drift_dir * -0.2
+	_glance += (want - _glance) * min(1.0, 5.0 * dt)
+	var speed_f: float = clampf(abs(k.speed) / 25.0, 0.0, 1.0)
+	var r := Vector3.ZERO
+	r.y = _glance
+	# lean into the turn (into the slide in a drift), lean forward when boosting
+	r.z = -k.steer_vis * 0.16 * speed_f
+	r.x = (-0.1 if k.boost_time > 0 else 0.0) + clampf(-k.vy * 0.03, -0.12, 0.12)
+	var pos := Vector3.ZERO
+	# engine shake and a bump when landing
+	pos.y = sin(time * 31.0 + k.x) * 0.012 * speed_f
+	if _cheer > 0:
+		# a little bounce and a wiggle: "got 'em!"
+		var c := _cheer / 0.7
+		pos.y += abs(sin(c * PI * 3)) * 0.14
+		r.z += sin(c * PI * 4) * 0.18
+	if _flinch > 0:
+		r.y += sin(_flinch * 40.0) * 0.25 * (_flinch / 0.5)
+		r.x += 0.15 * (_flinch / 0.5)
+	if not driver_pivot.has_meta("seat_y"): driver_pivot.set_meta("seat_y", driver_pivot.position.y)
+	driver_pivot.rotation = r
+	driver_pivot.position.y = float(driver_pivot.get_meta("seat_y")) + pos.y
+
 # a resting pose for the lobby showroom: no effects, wheels still
 func pose() -> void:
 	body.rotation = Vector3.ZERO
@@ -555,6 +602,8 @@ func pose() -> void:
 
 func sync(k: Kart, dt: float, time: float) -> void:
 	for w in wheel_spinners: (w as Node3D).rotation.x += k.speed * dt / 0.5
+	for w in wheel_steerers: (w as Node3D).rotation.y = -k.wheel_vis
+	_animate_driver(k, dt, time)
 	var st := k.stats
 	var bob: float = st.hover + sin(time * 3 + k.x) * 0.12 if st.hover > 0 else 0.0
 	root.position = Vector3(k.x, k.ground_y + k.y + bob, k.z)

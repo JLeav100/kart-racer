@@ -101,14 +101,16 @@ static func wheels_node(wheel_id: String, vehicle_id: String) -> Dictionary:
 	var n := Node3D.new()
 	var info: Dictionary = WHEELS_AT[vehicle_id]
 	var lift := 0.0
-	if wheel_id == "standard": return {node = n, lift = 0.0, spinners = []}
+	if wheel_id == "standard": return {node = n, lift = 0.0, spinners = [], steerers = []}
 	var spinners := []
+	var steerers := [] # front wheels turn with the steering (and point outward in a drift)
 	var saucer := vehicle_id == "saucer"
 	for p in info.pts:
 		var side := 0.0 if abs(p.x) < 0.01 else (1.0 if p.x > 0 else -1.0)  # bikes: wheels on the center line
 		var w := Node3D.new()
 		w.position = p
 		n.add_child(w)
+		if p.z > 0 and not saucer: steerers.append(w)
 		var axle := Node3D.new() # spins around x as the ride rolls
 		w.add_child(axle)
 		spinners.append(axle)
@@ -159,7 +161,7 @@ static func wheels_node(wheel_id: String, vehicle_id: String) -> Dictionary:
 		lift = 0.1
 	for c in n.find_children("*", "MeshInstance3D", true, false):
 		(c as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	return {node = n, lift = lift, spinners = spinners}
+	return {node = n, lift = lift, spinners = spinners, steerers = steerers}
 
 # ---------------- icons for the lobby ----------------
 # A part on its own, centered, for rendering an icon.

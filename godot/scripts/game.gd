@@ -1269,6 +1269,7 @@ func step_race(dt: float) -> void:
 	fx.step(dt, race_time, karts)
 	items.step(dt, self)
 	collide_karts()
+	_update_glances()
 	extras.step(dt, self)
 	if can_drive: _slipstreams(dt)
 	boxes.update(dt, race_time, karts, _roll_item, func(_k): pass)
@@ -1341,7 +1342,7 @@ func _helper_safety(k: Kart, ctl: Dictionary) -> void:
 			if wd < float(g.wave.r) + 4.0: k.hazard_immune[g.name + "_wave"] = 0.3
 			if s.get("wave_on", false) and wd > g.r and wd > s.wave_r - 0.6 and wd - s.wave_r < 3.5:
 				if k.y <= 0.0001 and k.get_meta("helper_hop", -10.0) < race_time - 0.8:
-					k.vy = 3.4
+					k.vy = Kart.HOP_VY
 					k.set_meta("helper_hop", race_time)
 
 # Computer racers see the bouncing pumpkins coming too. How often they steer around one depends on their level
@@ -1365,12 +1366,10 @@ func _cpu_dodge(k: Kart, ctl: Dictionary) -> void:
 					if plans.size() > 24: plans.clear()
 					plans[wkey] = randf() < chance
 					k.set_meta("dodge_plans", plans)
-				if plans[wkey]:
-					# a well-timed hop clears the ring (same as a player's drift hop timed right)
-					k.hazard_immune[g.name + "_wave"] = 0.3
-					if k.get_meta("helper_hop", -10.0) < race_time - 0.8:
-						k.vy = 3.0
-						k.set_meta("helper_hop", race_time)
+				if plans[wkey] and k.get_meta("helper_hop", -10.0) < race_time - 0.8:
+					# a well-timed hop clears the ring, exactly like a player's
+					k.vy = Kart.HOP_VY
+					k.set_meta("helper_hop", race_time)
 		var ahead: float = fposmod(float(it.at) - k.track_dist, L)
 		if ahead < 0.5 or ahead > 30.0 or abs(k.track_lateral - float(it.lateral)) > g.r + 3.0: continue
 		# decide once per pumpkin per lap whether this racer spots it
@@ -1455,6 +1454,25 @@ func fix_lap(k: Kart) -> void:
 func snap_cam(k: Kart) -> void:
 	var i := humans.find(k)
 	if i >= 0: views[i].ready = false
+
+# drivers glance at a racer right alongside them (the model turns the driver's body toward them)
+func _update_glances() -> void:
+	for a in karts:
+		var best := 81.0
+		var want := 0.0
+		var fx_: float = sin(a.heading)
+		var fz_: float = cos(a.heading)
+		for b in karts:
+			if b == a: continue
+			var dx: float = b.x - a.x
+			var dz: float = b.z - a.z
+			var d2 := dx * dx + dz * dz
+			if d2 >= best: continue
+			var ang := atan2(dx * fz_ - dz * fx_, dx * fx_ + dz * fz_)
+			if abs(ang) < 0.5: continue # straight ahead: just keep driving
+			best = d2
+			want = clampf(ang, -0.75, 0.75)
+		a.glance = want
 
 func collide_karts() -> void:
 	var ks := karts
@@ -1962,11 +1980,14 @@ func update_cam(i: int, k: Kart, dt: float) -> void:
 	var cam: Camera3D = v.camera
 	if not v.ready: v.yaw = k.heading
 	var d := wrapf(k.heading - v.yaw, -PI, PI)
-	v.yaw += d * min(1.0, (4.5 if k.drifting else 6.0) * dt)
+	v.yaw += d * min(1.0, (3.4 if k.drifting else 6.0) * dt)
 	var dist := 7.2
 	var h := 3.1
-	var tx: float = k.x - sin(v.yaw) * dist
-	var tz: float = k.z - cos(v.yaw) * dist
+	# in a drift the camera slides a little to the outside of the turn, so you see the kart side-on as it swings round
+	var side_t: float = -k.drift_dir * 1.1 if k.drifting else 0.0
+	v.side = v.get("side", 0.0) + (side_t - v.get("side", 0.0)) * min(1.0, 3.0 * dt)
+	var tx: float = k.x - sin(v.yaw) * dist - cos(v.yaw) * v.side
+	var tz: float = k.z - cos(v.yaw) * dist + sin(v.yaw) * v.side
 	var ky: float = k.ground_y + max(k.y, -6.0)
 	if not v.ready:
 		v.pos = Vector3(tx, h + k.ground_y, tz)
@@ -1978,6 +1999,7 @@ func update_cam(i: int, k: Kart, dt: float) -> void:
 	cam.position = v.pos
 	var look := Vector3(k.x + sin(v.yaw) * 4, ky + 1.1, k.z + cos(v.yaw) * 4)
 	if cam.position.distance_to(look) > 0.01: cam.look_at(look)
+	cam.rotate_object_local(Vector3.FORWARD, v.side * 0.025) # a slight tilt into the slide
 	var target_fov: float = 68 + max(0.0, k.speed) * 0.18 + (8.0 if k.boost_time > 0 else 0.0)
 	v.fov += (target_fov - v.fov) * min(1.0, 4 * dt)
 	cam.fov = v.fov

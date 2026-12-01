@@ -17,6 +17,7 @@ const DRIFT_TIERS = [
 const HIGH_SPEED_FADE := 0.58
 const CANDY_MAX := 10
 const CANDY_SPEED := 0.004 # top speed +0.4% per candy
+const HOP_VY := 4.4 # hop takeoff speed (gravity is 22): about 0.4 s in the air, 0.44 m high
 const NO_INPUT = {steer = 0.0, gas = 0.0, brake = 0.0, drift = false, item = false}
 
 var name := ""
@@ -57,6 +58,10 @@ var drift_dir := 0.0
 var drift_time := 0.0
 var drift_held_prev := false
 var slip := 0.0       # how far the body swings sideways in a drift (radians, eased with a little overshoot)
+var drift_trn := 0.0  # the drift's turn rate, eased so the arc has weight instead of snapping to the stick
+var hop_time := 9.0   # seconds since the last hop
+var wheel_vis := 0.0
+var glance := 0.0     # where the driver looks (radians, + = left); set by the game when someone is alongside  # front wheels: steer normally, point to the outside (counter-steer) in a drift
 var slip_v := 0.0
 var boost_time := 0.0
 var shield_time := 0.0
@@ -134,7 +139,7 @@ func reset() -> void:
 	ground_y = 0; ground_ok = false; air_time = 0
 	pitch = 0; roll = 0
 	heading = 0; speed = 0; lat = 0; vx = 0; vz = 0
-	drifting = false; drift_dir = 0; drift_time = 0; drift_held_prev = false; slip = 0; slip_v = 0
+	drifting = false; drift_dir = 0; drift_time = 0; drift_held_prev = false; slip = 0; slip_v = 0; drift_trn = 0; hop_time = 9.0; wheel_vis = 0
 	boost_time = 0; shield_time = 0; stun_time = 0; spin_time = 0; squash_time = 0; ghost_time = 0
 	item = null
 	track_index = -1; track_dist = 0; track_lateral = 0
@@ -185,8 +190,11 @@ static func turn_rate_for(st: Dictionary, spd: float) -> float:
 	return st.turn * low * max(0.25, 1.0 - HIGH_SPEED_FADE * pow(f, 1.5))
 
 # Drift turn rate at a steer amount s (-1 = wide, +1 = tight) relative to the drift direction.
+# Stick neutral holds a steady medium arc; into the turn tightens it a lot, away from the turn opens it out
+# to almost straight. That wide range is what lets you shape a drift around a whole corner.
 static func drift_rate_for(st: Dictionary, s: float) -> float:
-	return st.turn * st.drift * (0.58 + 0.5 * s)
+	var k: float = 0.62 + (0.5 * s if s >= 0 else 0.52 * s)
+	return st.turn * st.drift * k
 
 func top_speed() -> float:
 	return stats.maxSpeed * speed_scale * (1.0 + CANDY_SPEED * candy)
@@ -244,15 +252,26 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	var grounded := y <= 0.0001
 	var drift_pressed: bool = ctl.drift and not drift_held_prev
 	drift_held_prev = ctl.drift
-	if drift_pressed and grounded: vy = 2.6
-	if ctl.drift and not drifting and abs(ctl.steer) > 0.35 and speed > 9:
+	# a real hop: about a third of a second in the air, high enough to clear a pumpkin's shockwave
+	if drift_pressed and grounded:
+		vy = HOP_VY
+		hop_time = 0.0
+		events.append("hop")
+	hop_time += dt
+	if ctl.drift and not drifting and abs(ctl.steer) > 0.3 and speed > 9:
 		drifting = true
 		drift_dir = sign(ctl.steer)
 		drift_time = 0
+		# carry on from the turn you were already making, then ease into the drift arc
+		drift_trn = ctl.steer * turn_rate_for(st, speed)
+		# the back kicks out with a little overshoot, so starting a drift has a snap to it
+		slip_v -= drift_dir * (5.0 if st.lean < 0.3 else 2.5)
 	if drifting and (not ctl.drift or speed < 7):
 		var tier := drift_tier()
 		drifting = false
 		if tier > 0 and speed >= 7: give_boost(DRIFT_TIERS[tier].boost * stats.drift)
+		# straighten up with a kick back the other way
+		slip_v += drift_dir * (3.0 + tier)
 
 	# --- steering ---
 	var abs_s: float = abs(speed)
@@ -261,7 +280,8 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	var trn: float
 	if drifting:
 		var s: float = ctl.steer * drift_dir
-		trn = drift_dir * drift_rate_for(st, s) * low_speed
+		drift_trn += (drift_dir * drift_rate_for(st, s) * low_speed - drift_trn) * min(1.0, 6.0 * dt)
+		trn = drift_trn
 		var before := drift_tier()
 		drift_time += dt * (0.75 + 0.5 * max(0.0, s)) * (0.85 + 0.15 * st.drift)
 		if drift_tier() > before: events.append("spark%d" % drift_tier())
@@ -270,8 +290,6 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		# No sideways slide at all: the kart goes exactly where its nose and your stick send it. (Any outward
 		# slide read as the drift pulling you off line, so the swing is now only visual and kept small.)
 		lat *= exp(-st.grip * dt)
-		# ease into the drift turn over the hop instead of snapping round
-		trn *= min(1.0, 0.35 + drift_time * 4.0)
 	else:
 		trn = ctl.steer * turn_rate_for(st, speed)
 		lat *= exp(-st.grip * dt)
@@ -281,11 +299,16 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 			speed -= sign(speed) * hard * 9.0 * dt
 	heading -= trn * dir_sign * dt
 	# body swing: nose turns into the corner (about 30 to 40 degrees), springs back straight when you let go
-	var swing: float = 0.34 if st.lean < 0.3 else 0.2  # motorcycles lean into the corner instead of swinging round
-	var slip_target: float = -drift_dir * swing * (1.0 + 0.25 * ctl.steer * drift_dir) if drifting else 0.0
-	slip_v += ((slip_target - slip) * 40.0 - slip_v * 12.0) * dt
+	# The kart's path is the arc above; the body is turned well into the corner on top of that (about 30 degrees
+	# for karts and saucers, more when you pull it tight), and the camera follows the path, so you see the kart
+	# side-on as it slides round. Motorcycles mostly lean instead.
+	var swing: float = 0.52 if st.lean < 0.3 else 0.22
+	var slip_target: float = -drift_dir * swing * (1.0 + 0.3 * ctl.steer * drift_dir) if drifting else 0.0
+	slip_v += ((slip_target - slip) * 40.0 - slip_v * 9.0) * dt
 	slip += slip_v * dt
 	steer_vis += ((drift_dir if drifting else float(ctl.steer)) - steer_vis) * min(1.0, 10 * dt)
+	var wheel_target: float = -drift_dir * (0.35 + 0.2 * (1.0 - ctl.steer * drift_dir)) if drifting else float(ctl.steer) * 0.45
+	wheel_vis += (wheel_target - wheel_vis) * min(1.0, 12 * dt)
 
 	# --- move ---
 	var sh := sin(heading)
