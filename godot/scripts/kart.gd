@@ -200,9 +200,10 @@ static func turn_rate_for(st: Dictionary, spd: float) -> float:
 const DRIFT_TIGHT := 1.35
 static func drift_rate_for(st: Dictionary, s: float, road := -1.0) -> float:
 	# middle stick: exactly the road's bend (but always a little curve); away: about a third of it; into: much tighter
-	var mid: float = 0.62 if road < 0 else clampf(road, 0.15, DRIFT_TIGHT - 0.25)
+	var mid: float = 0.62 if road < 0 else clampf(road, 0.08, DRIFT_TIGHT - 0.25)
 	var wide: float = mid * 0.35
-	var tight: float = min(DRIFT_TIGHT, mid + 0.5)
+	# full push is a bit under twice the road's bend: tight enough to cut inside, never a sudden wall
+	var tight: float = min(DRIFT_TIGHT, mid * 1.7 + 0.12)
 	var k: float = mid + ((tight - mid) * s if s >= 0 else (mid - wide) * s)
 	return st.turn * st.drift * k
 
@@ -298,7 +299,7 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		# Holding the stick gently into the turn (what most people do without thinking) still just rides the
 		# curve. Only a firm push tightens the line, or a pull the other way opens it.
 		var raw_s: float = ctl.steer * drift_dir
-		var s: float = maxf(0.0, raw_s - 0.5) / 0.5 if raw_s >= 0 else minf(0.0, raw_s + 0.2) / 0.8
+		var s: float = maxf(0.0, raw_s - 0.25) / 0.75 if raw_s >= 0 else minf(0.0, raw_s + 0.2) / 0.8
 		# how much the road ahead bends the way you're drifting (looking about half a second ahead)
 		var bend: float = track.turn_ahead(track_index, 2.0, max(6.0, abs_s * 0.5)) * drift_dir
 		var road: float = max(0.0, bend * abs_s) / max(0.01, st.turn * st.drift) if (branch == null and track_index >= 0) else -1.0
@@ -306,19 +307,21 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		if road >= 0:
 			# with the stick near the middle the drift holds your line through the corner: it keeps the lane you
 			# drifted in on and stays pointed along the road. Push the stick and you take over the line.
-			var hold: float = clampf(1.0 - abs(s) * 1.25, 0.0, 1.0)
+			var hold: float = clampf(1.0 - abs(s) * 1.5, 0.0, 1.0)
 			# steering moves the line you're holding, so letting the stick back to the middle keeps the new line
-			drift_lane += (track_lateral - drift_lane) * min(1.0, abs(s) * 3.0 * dt)
+			drift_lane += (track_lateral - drift_lane) * min(1.0, abs(s) * 10.0 * dt)
 			var road_h: float = atan2(track.tx[track_index], track.tz[track_index])
 			var herr: float = wrapf(heading - road_h, -PI, PI)
 			var lerr: float = track_lateral - drift_lane
-			want_trn += hold * clampf(herr * 1.4 - lerr * 0.08, -0.6, 0.6)
+			want_trn += hold * clampf(herr * 1.4 - lerr * 0.15, -0.6, 0.6)
 		drift_trn += (want_trn - drift_trn) * min(1.0, 12.0 * dt)
 		trn = drift_trn
 		var before := drift_tier()
 		# sparks charge with how hard you're actually turning: corners pay, weaving down a straight doesn't
 		var bite: float = clampf(abs(drift_trn) / (0.45 * st.turn), 0.4, 1.25)
 		drift_time += dt * bite * (0.85 + 0.15 * st.drift)
+		# purple sparks are earned: you only get them by holding a tight line, not by letting the drift ride
+		if s < 0.3 and drift_time >= DRIFT_TIERS[3].time: drift_time = DRIFT_TIERS[3].time - 0.001
 		if drift_tier() > before: events.append("spark%d" % drift_tier())
 		# the back steps out: a small slide toward the outside while the nose points in. Kept small so the kart's
 		# path follows the corner you steer into (a big slide felt like being shoved to the outside of every drift).

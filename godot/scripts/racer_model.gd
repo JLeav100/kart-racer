@@ -37,6 +37,7 @@ var _glance := 0.0
 var _cheer := 0.0
 var _flinch := 0.0
 var _last_place := 0
+var _cheer_cd := 0.0
 var engine_part: Node3D = null
 var lift := 0.0
 var own_shield: MeshInstance3D = null
@@ -568,7 +569,10 @@ func set_shadows(on: bool) -> void:
 func _animate_driver(k: Kart, dt: float, time: float) -> void:
 	if driver_pivot == null: return
 	# reactions
-	if _last_place != 0 and k.place < _last_place and not k.finished: _cheer = 0.7
+	_cheer_cd = max(0.0, _cheer_cd - dt)
+	if _last_place != 0 and k.place < _last_place and not k.finished and _cheer_cd <= 0:
+		_cheer = 0.7
+		_cheer_cd = 5.0 # a cheer now and then reads; one every few seconds is noise
 	_last_place = k.place
 	if k.spin_time > 0.3 or k.stun_time > 0.3: _flinch = 0.5
 	_cheer = max(0.0, _cheer - dt)
@@ -598,9 +602,11 @@ func _animate_driver(k: Kart, dt: float, time: float) -> void:
 		r.x += 0.15 * (_flinch / 0.5)
 	if not driver_pivot.has_meta("seat_y"): driver_pivot.set_meta("seat_y", driver_pivot.position.y)
 	if rig != null:
-		# the skeleton does the leaning, looking and cheering; the seat stays put
+		# the skeleton does the leaning, looking, steering and cheering; the whole body still bounces with
+		# hops, landings and cheers, and rocks back when hit
 		rig.pose(k, dt, time, _glance, _cheer, _flinch)
-		return
+		r.y = 0.0
+		r.z *= 0.5
 	driver_pivot.rotation = r
 	driver_pivot.position.y = float(driver_pivot.get_meta("seat_y")) + pos.y
 

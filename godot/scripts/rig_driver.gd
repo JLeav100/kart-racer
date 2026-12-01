@@ -13,7 +13,7 @@ const FULL_HEIGHT := 1.7  # the rigged models come out 1.7 m tall
 const RIDES := {
 	kart = {grip = Vector3(0.2, 0.6, 0.5), wheel_c = Vector3(0, 0.6, 0.55), column = Vector3(0, 0.55, 0.83), turn = 1.4,
 		foot = Vector3(0.2, 0.12, 1.0), lean = 0.06},
-	bike = {grip = Vector3(0.34, 0.62, 0.72), bars = true, turn = 0.35,
+	bike = {grip = Vector3(0.4, 0.58, 0.6), bars = true, turn = 0.35,
 		foot = Vector3(0.24, -0.3, 0.32), lean = 0.42},
 	saucer = {grip = Vector3(0.17, 0.4, 0.56), wheel_c = Vector3(0, 0.4, 0.56), column = Vector3(0, 0.6, 0.8), turn = 0.9,
 		foot = Vector3(0.24, 0.0, 0.78), lean = 0.12, console = true},
@@ -155,7 +155,8 @@ func pose(k, dt: float, time: float, glance := 0.0, cheer := 0.0, flinch := 0.0)
 	var up := Vector3.UP
 	# --- spine: sit up, lean forward for bikes and boosts, lean into the corner ---
 	var pitch: float = ride.lean + (0.12 if boost else 0.0)
-	var roll: float = steer * 0.12 * speed_f
+	# lean into the corner, and hard into a drift so it reads from behind the kart
+	var roll: float = steer * (0.4 if (k is Kart and k.drifting) else 0.15) * speed_f
 	for nm in ["Spine02", "Spine01", "Spine"]:
 		var i := _bone(nm)
 		_turn(i, Vector3.RIGHT, pitch / 3.0)
@@ -166,6 +167,7 @@ func pose(k, dt: float, time: float, glance := 0.0, cheer := 0.0, flinch := 0.0)
 	_turn(_bone("neck"), up, yaw * 0.4)
 	_turn(head, up, yaw * 0.6)
 	_turn(head, Vector3.RIGHT, -pitch * 0.6) # keep eyes on the road when leaning
+	_turn(head, Vector3.FORWARD, roll * 0.5) # tip the head into the corner
 	# --- legs: forward to the pedals or pegs ---
 	for side in [1.0, -1.0]:
 		var pre := "Left" if side > 0 else "Right"
@@ -188,7 +190,7 @@ func pose(k, dt: float, time: float, glance := 0.0, cheer := 0.0, flinch := 0.0)
 		if side < 0 and cheer > 0:
 			# "got 'em!": the right fist goes up and pumps
 			var c2 := cheer / 0.7
-			hand = Vector3(-0.28, 1.15 + 0.12 * sin(c2 * PI * 4), 0.15)
+			hand = Vector3(-0.5, 1.35 + 0.12 * sin(c2 * PI * 4), 0.1) # up and out, clear of the hat
 		var elbow_pole := _pt(Vector3(g.x * side * 2.5, -0.6, -0.4))
 		_reach(_bone(pre + "Arm"), _bone(pre + "ForeArm"), _bone(pre + "Hand"), _pt(hand), elbow_pole)
 	if _yoke != null: _yoke.rotation = Vector3(0, 0, PI / 2 - steer * ride.turn * 0.5)
