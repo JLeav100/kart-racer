@@ -11,7 +11,7 @@ const DATA = {
 		shortcut = {
 			name = "Mausoleum Run", from = 1290.0, to = 1500.0, side = -1.0,
 			points = [[-40.1, -116.6], [-51.4, -120.7], [-85.0, -128.0], [-125.0, -120.0], [-152.0, -102.0], [-176.7, -82.2], [-174.3, -70.4]],
-			width = 7.0, shoulder = 3.0,
+			width = 7.0, shoulder = 1.6,
 			door_at = 42.0, tunnel = [44.0, 84.0], bridge = [84.0, 140.0],
 			open_until = 55.0, open_last = 45.0, # Y-junctions: the side facing the main road is open
 			door_cycle = 4.0, door_open = 2.6, door_closing = 0.4, # then closed for the rest of the cycle
@@ -43,6 +43,7 @@ var sealed := true      # lap 1: the door is chained shut
 var candies: Array = [] # {x, y, z, respawn}
 var candy_mm: Array = [] # MultiMeshInstance3D parts
 var told := {}
+var crypt_flames: Array = []
 
 # Add the extras' zones to the track definition before the track is built.
 static func prepare(def: Dictionary) -> void:
@@ -69,7 +70,7 @@ func _build_shortcut(main_builder: TrackBuilder) -> void:
 	var bdef := {
 		id = "shortcut", open = true, width = s.width, shoulder = s.shoulder, points = pts,
 		theme = track.def.theme, styles = {},
-		interiors = [{from = s.tunnel[0], to = s.tunnel[1], roofH = 5.5, wallH = 5.5, shoulder = 1.2, style = "crypt"}],
+		interiors = [{from = s.tunnel[0], to = s.tunnel[1], roofH = 8.0, wallH = 8.0, shoulder = 1.2, style = "crypt"}],
 	}
 	var br := Track.new(bdef)
 	# blend the branch's height into the main road's banked edge at both Y-junctions
@@ -145,7 +146,7 @@ func _draw_branch(b: TrackBuilder, br: Track, cs: PackedFloat32Array, s: Diction
 	var curb_m := b.textured(Tex.curb({curbA = "#9adf7a", curbB = "#2a3a2a"}), 0.7)
 	var flat := b.flat_mat()
 	var stone_m := b.textured(Tex.wall({wallA = "#3a3f4a", wallB = "#4a5060"}), 0.9)
-	var crypt_m := b.textured(Tex.interior_wall({wall = "#2c2a3a", stripeDark = 0.3, trim = "#141018"}), 0.9)
+	var crypt_m := b.textured(load("res://textures/manor/crypt_stone.png"), 0.9)
 	# how far the branch's right edge may reach before it would overlap the main road
 	var right_clip := func(i: int) -> float:
 		var c: float = abs(cs[i])
@@ -178,7 +179,7 @@ func _draw_branch(b: TrackBuilder, br: Track, cs: PackedFloat32Array, s: Diction
 	var t1 := int(s.tunnel[1] / br.spacing)
 	var bottom := func(i, lat): return b.y_at(i, lat) - 0.3
 	var low := func(i, lat): return b.y_at(i, lat) + 1.0
-	var high := func(i, lat): return b.y_at(i, lat) + 5.5
+	var high := func(i, lat): return b.y_at(i, lat) + 8.0
 	var left := func(i): return -br.wo[i]
 	var right := func(i): return br.wo[i]
 	b.strip(accs, "stone", stone_m, first, t0, left, left, bottom, low, 4.0, true, "side")
@@ -188,66 +189,222 @@ func _draw_branch(b: TrackBuilder, br: Track, cs: PackedFloat32Array, s: Diction
 		b.strip(accs, "stone", stone_m, ou, t0, right, right, bottom, low, 4.0, true, "side")
 		b.strip(accs, "crypt", crypt_m, t0, t1, right, right, bottom, high, 4.0, true, "side")
 		b.strip(accs, "stone", stone_m, t1, ol, right, right, bottom, low, 4.0, true, "side")
-	var roof_y := func(i, lat): return b.y_at(i, lat) + 5.5
+	var roof_y := func(i, lat): return b.y_at(i, lat) + 8.0
 	b.strip(accs, "flat", flat, t0, t1, func(i): return -br.wo[i] - 0.3, func(i): return br.wo[i] + 0.3, roof_y, roof_y, 10.0, false, "up", Color("#1c1a24"), true)
 	var mesh := ArrayMesh.new()
 	for a in accs.values(): a.commit(mesh)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	root.add_child(mi)
-	# candles in the crypt
-	for f in [0.3, 0.7]:
-		var d: float = s.tunnel[0] + (s.tunnel[1] - s.tunnel[0]) * f
-		var p := br.point_at(d, 0)
-		var l := OmniLight3D.new()
-		l.light_color = Color("#b07aff"); l.light_energy = 2.2; l.omni_range = 14.0
-		l.position = Vector3(p.x, p.y + 4.2, p.z)
-		root.add_child(l)
+	if OS.get_environment("NO_CRYPT_DECOR") == "": _decorate_crypt(br, s)
 	_build_facade(br, s)
 
-# A stone front for the crypt with the coffin-lid door and its lantern (green = open, red = shut).
+# The crypt and the way in: a flagstone tunnel with torches, coffins in wall niches and cobwebs; outside, lantern
+# posts along the branch and a crooked signpost at the fork so you can tell there is a way through.
+func _decorate_crypt(br: Track, s: Dictionary) -> void:
+	var stone := TrackBuilder.lit(Color("#3a3644"), {roughness = 0.95})
+	var dark := TrackBuilder.lit(Color("#1c1820"), {roughness = 0.9})
+	var coffin_m := TrackBuilder.lit(Color("#3a2418"), {roughness = 0.7})
+	var brass := TrackBuilder.lit(Color("#c8963c"), {metallic = 0.8, roughness = 0.35})
+	var flames := []
+	var d: float = s.tunnel[0] + 4.0
+	var k := 0
+	while d < s.tunnel[1] - 2.0:
+		var i := br.idx(d)
+		for side in [-1.0, 1.0]:
+			var p := br.point_at(d, side * (br.wo[i] - 0.15))
+			var n := Node3D.new()
+			n.position = Vector3(p.x, p.y, p.z)
+			n.rotation.y = p.heading + (PI / 2 if side < 0 else -PI / 2) # local +z faces the road
+			root.add_child(n)
+			if (k + int(side > 0)) % 2 == 0:
+				# a torch on an iron bracket
+				var br_m := Creakwood.box(0.12, 0.12, 0.6, dark)
+				br_m.position = Vector3(0, 4.2, 0.3)
+				n.add_child(br_m)
+				var stick := Creakwood.cyl(0.07, 0.05, 0.8, 8, TrackBuilder.lit(Color("#4a3020")))
+				stick.position = Vector3(0, 4.5, 0.6)
+				stick.rotation.x = -0.35
+				n.add_child(stick)
+				var fl := Node3D.new()
+				fl.position = Vector3(0, 5.05, 0.75)
+				var fo := Creakwood.sphere(0.16, TrackBuilder.glow(Color("#ff8a30"), 4.0), 8)
+				fo.scale = Vector3(1, 2.0, 1)
+				fl.add_child(fo)
+				var fc := Creakwood.sphere(0.08, TrackBuilder.glow(Color("#fff0b0"), 6.0), 6)
+				fc.scale = Vector3(1, 1.6, 1)
+				fl.add_child(fc)
+				var halo := ManorDecor.quad(1.4, 1.4, ManorDecor.halo_material())
+				fl.add_child(halo)
+				n.add_child(fl)
+				flames.append({n = fl, ph = d + side})
+				var l := Creakwood.omni(Color("#ff9a48"), 2.4, 11.0, Vector3(0, 5.0, 1.2), 90.0)
+				l.shadow_enabled = false
+				n.add_child(l)
+			else:
+				# a coffin standing in a niche
+				var niche := Creakwood.box(2.0, 3.6, 0.3, dark)
+				niche.position = Vector3(0, 1.8, -0.05)
+				n.add_child(niche)
+				var cof := Creakwood.box(1.1, 2.6, 0.5, coffin_m)
+				cof.position = Vector3(0, 1.45, 0.25)
+				n.add_child(cof)
+				var lidc := Creakwood.box(0.9, 2.3, 0.08, coffin_m)
+				lidc.position = Vector3(0, 1.5, 0.52)
+				n.add_child(lidc)
+				var crs := Creakwood.box(0.12, 0.8, 0.04, brass)
+				crs.position = Vector3(0, 1.9, 0.57)
+				n.add_child(crs)
+				var crs2 := Creakwood.box(0.45, 0.12, 0.04, brass)
+				crs2.position = Vector3(0, 2.05, 0.57)
+				n.add_child(crs2)
+		# a stone rib across the ceiling every few meters
+		var pc := br.point_at(d + 2.5, 0)
+		var rib := Creakwood.box(br.wo[i] * 2 + 0.6, 0.6, 0.8, stone)
+		rib.position = Vector3(pc.x, pc.y + 7.7, pc.z)
+		rib.rotation.y = pc.heading
+		root.add_child(rib)
+		d += 7.0
+		k += 1
+	# from outside, the crypt is a long stone annex with a steep slate roof
+	var slate := TrackBuilder.lit(Color("#2a2836"), {roughness = 0.85})
+	var dr: float = s.tunnel[0] + 1.0
+	while dr < s.tunnel[1]:
+		var i := br.idx(dr)
+		var pr := br.point_at(dr + 2.0, 0)
+		var roof := MeshInstance3D.new()
+		var pm2 := PrismMesh.new()
+		pm2.size = Vector3(br.wo[i] * 2 + 2.4, 3.6, 4.4)
+		roof.mesh = pm2
+		roof.material_override = slate
+		roof.position = Vector3(pr.x, pr.y + 8.0 + 1.8, pr.z)
+		roof.rotation.y = pr.heading
+		root.add_child(roof)
+		dr += 4.0
+	var dim := Creakwood.omni(Color("#9a6aff"), 1.6, 18.0, Vector3.ZERO, 90.0)
+	var pm := br.point_at((s.tunnel[0] + s.tunnel[1]) / 2, 0)
+	dim.position = Vector3(pm.x, pm.y + 6.5, pm.z)
+	root.add_child(dim)
+	# lantern posts lighting the way from the fork to the arch
+	var post_m := TrackBuilder.lit(Color("#1a1a22"), {metallic = 0.5, roughness = 0.5})
+	var lamp_m := TrackBuilder.glow(Color("#c8a0ff"), 2.4)
+	var dd: float = 10.0
+	while dd < s.door_at - 4.0:
+		var i := br.idx(dd)
+		for side in [-1.0, 1.0]:
+			if side > 0 and dd < s.open_until: continue
+			var p := br.point_at(dd, side * (br.wo[i] + 0.5))
+			var post := Creakwood.box(0.18, 3.2, 0.18, post_m)
+			post.position = Vector3(p.x, p.y + 1.6, p.z)
+			root.add_child(post)
+			var lamp := Creakwood.box(0.45, 0.6, 0.45, lamp_m)
+			lamp.position = Vector3(p.x, p.y + 3.4, p.z)
+			root.add_child(lamp)
+			var l := Creakwood.omni(Color("#b890ff"), 1.8, 8.0, Vector3(p.x, p.y + 3.2, p.z), 120.0)
+			l.shadow_enabled = false
+			root.add_child(l)
+		dd += 7.0
+	# a crooked signpost at the fork: a pointing board with a skull, lit by its own lantern
+	var sp := br.point_at(6.0, -(br.wo[br.idx(6.0)] + 1.4))
+	var sign := Node3D.new()
+	sign.position = Vector3(sp.x, sp.y, sp.z)
+	sign.rotation.y = sp.heading + PI
+	root.add_child(sign)
+	var wood := TrackBuilder.lit(Color("#5a3a22"), {roughness = 0.8})
+	var pole := Creakwood.box(0.3, 4.4, 0.3, wood)
+	pole.position.y = 2.2
+	pole.rotation.z = 0.06
+	sign.add_child(pole)
+	var board := Creakwood.box(0.2, 0.9, 3.2, wood)
+	board.position = Vector3(0, 3.6, -1.2)
+	board.rotation.x = 0.08
+	sign.add_child(board)
+	var tipb := Creakwood.cyl(0.0, 0.64, 0.2, 3, wood)
+	tipb.rotation = Vector3(PI / 2, 0, PI / 2)
+	tipb.position = Vector3(0, 3.6, -2.95)
+	sign.add_child(tipb)
+	var skull := Creakwood.sphere(0.32, TrackBuilder.glow(Color("#e8e0ff"), 1.2), 10)
+	skull.position = Vector3(0.18, 3.6, -0.9)
+	sign.add_child(skull)
+	sign.add_child(Creakwood.omni(Color("#c8a0ff"), 2.2, 9.0, Vector3(0.8, 4.6, -1.0), 120.0))
+	crypt_flames = flames
+
+# The crypt's front is the approved Meshy mausoleum: you drive in through its arch. An iron portcullis in the arch
+# grinds up and down (green lantern = open, red = about to slam), sealed on lap 1.
+const MAUS_SCALE := 33.0
+# the mausoleum model's arch: center x, bottom y and front z, in the model's own units (from its front view)
+const MAUS_ARCH := Vector3(0.127, -0.69, 0.26)
+
 func _build_facade(br: Track, s: Dictionary) -> void:
 	var p := br.point_at(s.door_at, 0)
 	var holder := Node3D.new()
 	holder.position = Vector3(p.x, p.y, p.z)
-	holder.rotation.y = p.heading
+	holder.rotation.y = p.heading + PI # local +z faces the karts coming in
 	root.add_child(holder)
-	var w: float = br.wo[br.idx(s.door_at)] + 0.6
-	var stone := TrackBuilder.lit(Color("#6a6f7c"), {roughness = 0.95})
-	var dark := TrackBuilder.lit(Color("#3a3d48"), {roughness = 0.95})
-	for side in [-1.0, 1.0]:
-		var col := Creakwood.box(1.4, 7.0, 1.4, stone)
-		col.position = Vector3(side * w, 3.5, 0)
-		holder.add_child(col)
-	var lintel := Creakwood.box(w * 2 + 2.4, 1.2, 1.8, dark)
-	lintel.position = Vector3(0, 7.4, 0)
-	holder.add_child(lintel)
-	var roof := MeshInstance3D.new()
-	var pm := PrismMesh.new()
-	pm.size = Vector3(w * 2 + 3.0, 2.6, 2.0)
-	roof.mesh = pm
-	roof.material_override = stone
-	roof.position = Vector3(0, 9.3, 0)
-	holder.add_child(roof)
-	# the door: a carved slab that slides up into the lintel
+	var w: float = br.wo[br.idx(s.door_at)] + 0.3
+	if Models.has("mausoleum"):
+		var mz := Models.model_node("mausoleum", {scale = MAUS_SCALE, floor = false})
+		mz.position = Vector3(-MAUS_ARCH.x * MAUS_SCALE, -MAUS_ARCH.y * MAUS_SCALE - 0.4, -MAUS_ARCH.z * MAUS_SCALE)
+		# the model's mist heap, gravestones and trees that sat on the road (and poked into the crypt) are cut away
+		# wide in front of the arch (the whole mist heap goes), road-width through the arch and the crypt
+		var boxes := ManorDecor.corridor_boxes(br, max(0.0, s.door_at - 24.0), s.door_at - 1.2, 5.0, 5.0, -2.5, 9.0)
+		boxes.append_array(ManorDecor.corridor_boxes(br, s.door_at - 1.2, min(br.length, s.door_at + 36.0), 5.0, 0.4, -2.5, 8.2))
+		var mmat := ManorDecor.clipped_material("mausoleum", boxes)
+		mmat.set_shader_parameter("white_cut_y", p.y + 7.0)
+		(mz.get_meta("mesh") as MeshInstance3D).material_override = mmat
+		if OS.get_environment("NO_MAUS") == "": holder.add_child(mz)
+		# fill the top of the arch above the crypt's ceiling with old stone, so the doorway reads as a tunnel mouth
+		var arch_w := 0.36 * MAUS_SCALE
+		var arch_h := 0.58 * MAUS_SCALE
+		var infill := Creakwood.box(arch_w + 1.0, arch_h - 8.0, 0.6, TrackBuilder.lit(Color("#24202c"), {roughness = 0.95}))
+		infill.position = Vector3(0, 8.0 + (arch_h - 8.0) / 2, -0.8)
+		holder.add_child(infill)
+		holder.add_child(Creakwood.omni(Color("#b07aff"), 4.0, 26.0, Vector3(0, 6, 4), 220.0))
+	else:
+		var stone := TrackBuilder.lit(Color("#6a6f7c"), {roughness = 0.95})
+		for side in [-1.0, 1.0]:
+			var col := Creakwood.box(1.4, 7.0, 1.4, stone)
+			col.position = Vector3(side * w, 3.5, 0)
+			holder.add_child(col)
+	# the portcullis: iron bars that slide up into the arch
 	door = Node3D.new()
-	var slab := Creakwood.box(w * 2 - 0.2, 5.4, 0.35, TrackBuilder.lit(Color("#4a3a5a"), {roughness = 0.6}))
-	slab.position.y = 2.7
-	door.add_child(slab)
-	var cross_v := Creakwood.box(0.5, 3.2, 0.1, TrackBuilder.glow(Color("#9a7aff"), 1.4))
-	cross_v.position = Vector3(0, 3.0, -0.25)
+	var iron := TrackBuilder.lit(Color("#1c1a22"), {metallic = 0.6, roughness = 0.4})
+	var gate_h := 8.0
+	var n := int((w * 2) / 0.7)
+	for k in n + 1:
+		var x := -w + k * (w * 2) / n
+		var bar := Creakwood.box(0.2, gate_h, 0.2, iron)
+		bar.position = Vector3(x, gate_h / 2, 0.3)
+		door.add_child(bar)
+		var tip := Creakwood.cyl(0.0, 0.22, 0.6, 4, iron)
+		tip.rotation.x = PI
+		tip.position = Vector3(x, -0.3, 0.3)
+		door.add_child(tip)
+	for yy in [1.2, 3.6, 6.0]:
+		var rail := Creakwood.box(w * 2 + 0.4, 0.22, 0.26, iron)
+		rail.position = Vector3(0, yy, 0.3)
+		door.add_child(rail)
+	var cross_v := Creakwood.box(0.4, 2.6, 0.1, TrackBuilder.glow(Color("#9a7aff"), 1.6))
+	cross_v.position = Vector3(0, 3.6, 0.5)
 	door.add_child(cross_v)
-	var cross_h := Creakwood.box(2.0, 0.5, 0.1, TrackBuilder.glow(Color("#9a7aff"), 1.4))
-	cross_h.position = Vector3(0, 3.6, -0.25)
+	var cross_h := Creakwood.box(1.6, 0.4, 0.1, TrackBuilder.glow(Color("#9a7aff"), 1.6))
+	cross_h.position = Vector3(0, 4.1, 0.5)
 	door.add_child(cross_h)
 	holder.add_child(door)
-	door_lamp_mesh = Creakwood.sphere(0.45, TrackBuilder.glow(Color("#ff4040"), 3.0), 12)
-	door_lamp_mesh.position = Vector3(0, 8.6, -1.0)
+	# cold mist spilling out under the portcullis and across the road
+	var mist := Scenery.door_mist(w * 2.0)
+	mist.position = Vector3(0, 0.6, 0.8)
+	holder.add_child(mist)
+	var mist_in := Scenery.door_mist(w * 2.0)
+	mist_in.position = Vector3(0, 0.6, -6.0)
+	holder.add_child(mist_in)
+	door_lamp_mesh = Creakwood.sphere(0.6, TrackBuilder.glow(Color("#ff4040"), 3.0), 12)
+	door_lamp_mesh.position = Vector3(0, 10.5, 1.6)
 	holder.add_child(door_lamp_mesh)
 	door_lamp = OmniLight3D.new()
-	door_lamp.light_energy = 2.5
-	door_lamp.omni_range = 16.0
-	door_lamp.position = Vector3(0, 8.0, -1.6)
+	door_lamp.light_energy = 3.0
+	door_lamp.omni_range = 18.0
+	door_lamp.position = Vector3(0, 9.5, 3.0)
 	holder.add_child(door_lamp)
 
 func info() -> Dictionary:
@@ -434,10 +591,11 @@ func _step_candy(dt: float, race) -> void:
 func animate(dt: float, time: float, race_time: float) -> void:
 	_candy_time = time
 	if not candy_mm.is_empty(): _update_candy_meshes()
+	ManorDecor.flicker(crypt_flames, time)
 	if door == null: return
 	var target := door_open_at(race_time)
 	door_amount += (target - door_amount) * min(1.0, 12 * dt)
-	door.position.y = door_amount * 5.2
+	door.position.y = door_amount * 7.8
 	var col := Color("#5dff8a") if target > 0.5 else Color("#ff4040")
 	door_lamp.light_color = col
 	(door_lamp_mesh.material_override as StandardMaterial3D).emission = col
