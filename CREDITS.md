@@ -45,6 +45,7 @@ as above.
 
 | Files | Source | License |
 | --- | --- | --- |
+| `godot/audio/sfx/clock-tick.ogg`, `godot/audio/sfx/clock-tock.ogg` | [Ominous Grandfather Clock Pendulum Ticking](https://freesound.org/people/brktkrgll/sounds/856170/) by brktkrgll | CC0 |
 | `godot/audio/sfx/amb-crypt.ogg` | [Ambient Rumble](https://freesound.org/people/Fission9/sounds/460459/) by Fission9 | CC0 |
 | `godot/audio/sfx/amb-house.ogg` | [Apartment Room Tone.wav](https://freesound.org/people/cMilan/sounds/426767/) by cMilan | CC0 |
 | `godot/audio/sfx/amb-night.ogg` | [Ambiance_Nature_Night_Cricket_Calm_Loop_Stereo.wav](https://freesound.org/people/Nox_Sound/sounds/637083/) by Nox_Sound | CC0 |

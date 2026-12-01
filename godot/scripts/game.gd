@@ -91,6 +91,7 @@ func _build_world() -> void:
 	Creakwood.decorate(builder)
 	var pieces := Creakwood.set_pieces(builder)
 	fx = TrackFX.new(track, world, pieces)
+	fx.sfx = sfx
 	pads = Items.BoostPads.new(track, world, builder)
 	boxes = Items.ItemBoxes.new(track, world)
 	items = Items.new(track, world, builder)
@@ -103,17 +104,98 @@ uniform vec3 top_color : source_color;
 uniform vec3 mid_color : source_color;
 uniform vec3 horizon_color : source_color;
 uniform vec3 ground_color : source_color;
+uniform vec3 moon_dir = vec3(0.0, 0.17, 1.0);
+uniform float moon_size = 0.14;
+uniform vec3 halo_color : source_color = vec3(0.55, 0.65, 1.0);
+uniform sampler2D moon_tex : source_color, filter_linear_mipmap;
+uniform bool has_moon = false;
 float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash2(i), hash2(i + vec2(1, 0)), u.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) {
+	float v = 0.0; float a = 0.5;
+	for (int k = 0; k < 5; k++) { v += a * vnoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+	return v;
+}
 void sky() {
 	float y = EYEDIR.y;
+	vec3 md = normalize(moon_dir);
+	float mdot = dot(EYEDIR, md);
 	vec3 c;
-	if (y >= 0.0) {
-		c = mix(horizon_color, mid_color, smoothstep(0.0, 0.35, y));
-		c = mix(c, top_color, smoothstep(0.3, 0.9, y));
-		// a few twinkly stars up high
-		vec3 cell = floor(EYEDIR * 220.0);
-		float s = step(0.9975, hash(cell)) * smoothstep(0.25, 0.6, y);
-		c += vec3(s) * (0.6 + 0.4 * sin(TIME * 2.0 + hash(cell) * 30.0));
+	if (y >= -0.02) {
+		float yy = max(y, 0.0);
+		c = mix(horizon_color, mid_color, smoothstep(0.0, 0.3, yy));
+		c = mix(c, top_color, smoothstep(0.25, 0.85, yy));
+		// stars, fading out near the horizon and around the moon
+		vec3 cell = floor(EYEDIR * 260.0);
+		float h = hash(cell);
+		float s = step(0.9965, h) * smoothstep(0.06, 0.35, yy) * smoothstep(0.92, 0.80, mdot);
+		c += vec3(0.85, 0.9, 1.0) * s * (0.55 + 0.45 * sin(TIME * 1.7 + h * 40.0));
+		// the moon's frame: q is in moon radii, x to the right, y up
+		vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), md));
+		vec3 up = cross(md, right);
+		float mr = moon_size * 0.5;
+		vec2 q = vec2(dot(EYEDIR, right), dot(EYEDIR, up)) / mr;
+		float dm = length(q);
+		bool near_moon = has_moon && mdot > 0.0 && dm < 7.0;
+		// soft glow around the moon (wide and pale, like the concept)
+		if (has_moon && mdot > 0.0) {
+			float g = exp(-max(dm - 1.0, 0.0) * 1.6) * 0.42 + exp(-max(dm - 1.0, 0.0) * 0.35) * 0.16;
+			c += halo_color * g * step(1.0, dm) + halo_color * pow(max(mdot, 0.0), 8.0) * 0.08;
+		}
+		// thin wispy clouds drifting across the sky, lit silver near the moon
+		vec2 cp = EYEDIR.xz / (yy + 0.12) * 1.3 + vec2(TIME * 0.02, TIME * 0.004);
+		float cl = smoothstep(0.52, 0.78, fbm(cp)) * smoothstep(0.0, 0.12, yy) * (1.0 - smoothstep(0.55, 0.9, yy));
+		vec3 cloud_col = mix(mid_color * 1.4, halo_color * 1.1, pow(max(mdot, 0.0), 4.0));
+		c = mix(c, cloud_col, cl * 0.5);
+		if (near_moon) {
+			// the moon: pale blue-white with soft grey-blue seas and a few gentle craters
+			if (dm < 1.0) {
+				float seas = smoothstep(0.45, 0.75, fbm(q * 1.6 + vec2(3.1, 7.4)));
+				vec3 mc = mix(vec3(0.93, 0.96, 1.0), vec3(0.70, 0.76, 0.90), seas * 0.75);
+				for (int k = 0; k < 7; k++) {
+					vec2 cc = vec2(hash2(vec2(float(k), 1.3)), hash2(vec2(float(k), 7.9))) * 1.3 - 0.65;
+					float cr = 0.07 + hash2(vec2(float(k), 4.2)) * 0.12;
+					float dd = length(q - cc) / cr;
+					mc *= 1.0 - 0.12 * smoothstep(1.0, 0.7, dd) + 0.06 * smoothstep(0.9, 1.0, dd) * step(dd, 1.1);
+				}
+				float limb = sqrt(max(0.0, 1.0 - dm * dm));
+				mc *= 0.86 + 0.14 * limb;
+				c = mix(c, mc * 1.25, smoothstep(1.0, 0.975, dm));
+			}
+			// clouds sliding across the face of the moon, dark with silver edges
+			vec2 wq = vec2(q.x * 0.55 - TIME * 0.06, q.y * 2.4);
+			float w = fbm(wq + vec2(0.0, 2.0));
+			float band = smoothstep(0.55, 0.72, w) * smoothstep(2.2, 0.0, abs(q.y + 0.2 * sin(q.x * 0.7 + TIME * 0.02)));
+			float edge = smoothstep(0.55, 0.62, w) - smoothstep(0.62, 0.75, w);
+			vec3 wcol = mix(mid_color * 0.75, top_color * 0.9, 0.5) + halo_color * edge * 0.9 * exp(-max(dm - 1.0, 0.0));
+			c = mix(c, wcol, band * 0.85);
+			// bats flapping in loops around the moon
+			for (int k = 0; k < 5; k++) {
+				float fk = float(k);
+				float sp = 0.22 + 0.08 * fk;
+				float ph = TIME * sp + fk * 1.9;
+				float R = 1.25 + 0.45 * fk;
+				vec2 bp = vec2(cos(ph) * R, sin(ph * 1.3 + fk) * R * 0.45 + 0.15 * sin(TIME * 2.0 + fk));
+				float dir = -sin(ph) >= 0.0 ? 1.0 : -1.0;
+				float bs = 0.16 + 0.03 * mod(fk, 2.0);
+				vec2 lp = (q - bp) / bs;
+				lp.x *= dir;
+				float flap = sin(TIME * 13.0 + fk * 2.3);
+				float ax = abs(lp.x);
+				float body = step(length(lp * vec2(2.4, 1.3)), 0.32);
+				float ears = step(abs(ax - 0.07), 0.04) * step(0.18, lp.y) * step(lp.y, 0.34 - ax);
+				float top = 0.1 + flap * 0.55 * ax - 0.1 * ax;
+				float bot = top - 0.30 * (1.0 - ax) - 0.06 + 0.07 * abs(sin(ax * 9.4));
+				float wing = step(0.08, ax) * step(ax, 1.0) * step(bot, lp.y) * step(lp.y, top);
+				float bat = max(max(body, ears), wing);
+				c = mix(c, vec3(0.03, 0.025, 0.06), bat);
+			}
+		}
 	} else {
 		c = mix(horizon_color * 0.6, ground_color, smoothstep(0.0, 0.2, -y));
 	}
@@ -132,6 +214,12 @@ func _make_env() -> Environment:
 	sm.set_shader_parameter("mid_color", Color(th.sky[1]))
 	sm.set_shader_parameter("horizon_color", Color(th.sky[2]))
 	sm.set_shader_parameter("ground_color", Color(th.fog))
+	if th.has("moonTex"):
+		sm.set_shader_parameter("has_moon", true)
+		sm.set_shader_parameter("moon_tex", load(th.moonTex))
+		sm.set_shader_parameter("moon_dir", builder.moon_dir())
+		sm.set_shader_parameter("moon_size", th.get("moonSize", 0.14))
+		sm.set_shader_parameter("halo_color", Color(th.get("halo", "#8ca0ff")))
 	var sky := Sky.new()
 	sky.sky_material = sm
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
@@ -1915,7 +2003,7 @@ func _run_autotest() -> void:
 			# pictures of player 1 mid-drift, at most one every 1.5 s
 			var dk: Kart = humans[0]
 			if dk.drifting and dk.y < 0.1 and dk.drift_time > float(test.driftshot) and race_time >= next_shot:
-				await _shot(shots, "drift_%03d" % int(race_time * 10))
+				await _shot(shots, "drift_%03d_%s" % [int(race_time * 10), "right" if dk.drift_dir > 0 else "left"])
 				next_shot = race_time + 1.5
 		elif shots != "" and race_time >= next_shot:
 			await _shot(shots, "race_%03d" % int(race_time + 3.6))
