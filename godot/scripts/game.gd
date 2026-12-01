@@ -1988,7 +1988,7 @@ func update_cam(i: int, k: Kart, dt: float) -> void:
 	var dist := 7.2
 	var h := 3.1
 	# in a drift the camera slides a little to the outside of the turn, so you see the kart side-on as it swings round
-	var side_t: float = -k.drift_dir * 1.1 if k.drifting else 0.0
+	var side_t: float = -k.drift_dir * 0.6 if k.drifting else 0.0
 	v.side = v.get("side", 0.0) + (side_t - v.get("side", 0.0)) * min(1.0, 3.0 * dt)
 	var tx: float = k.x - sin(v.yaw) * dist - cos(v.yaw) * v.side
 	var tz: float = k.z - cos(v.yaw) * dist + sin(v.yaw) * v.side

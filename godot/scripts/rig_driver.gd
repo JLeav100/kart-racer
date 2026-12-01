@@ -1,0 +1,198 @@
+# A driver with a real skeleton (rigged in Meshy). Instead of a statue in a seat, the driver sits with
+# their legs forward, holds the steering wheel or handlebars and turns them as you steer, leans with the
+# corner, looks at racers alongside, throws a fist up when they pass someone and flinches when hit.
+# Everything is posed in code each frame (no animation files): two-bone reaching for arms and legs, plus
+# turns for the spine and head.
+class_name RigDriver
+extends Node3D
+
+const FULL_HEIGHT := 1.7  # the rigged models come out 1.7 m tall
+
+# Where the hands and feet go, per ride, in meters relative to the seat (x = driver's left, z = forward).
+# grip_axis: the steering column the hands turn around (kart wheel) or "bars" (handlebars swing fore/aft).
+const RIDES := {
+	kart = {grip = Vector3(0.2, 0.6, 0.5), wheel_c = Vector3(0, 0.6, 0.55), column = Vector3(0, 0.55, 0.83), turn = 1.4,
+		foot = Vector3(0.2, 0.12, 1.0), lean = 0.06},
+	bike = {grip = Vector3(0.34, 0.62, 0.72), bars = true, turn = 0.35,
+		foot = Vector3(0.24, -0.3, 0.32), lean = 0.42},
+	saucer = {grip = Vector3(0.17, 0.4, 0.56), wheel_c = Vector3(0, 0.4, 0.56), column = Vector3(0, 0.6, 0.8), turn = 0.9,
+		foot = Vector3(0.24, 0.0, 0.78), lean = 0.12, console = true},
+}
+
+var sk: Skeleton3D
+var ride: Dictionary
+var s := 1.0          # game meters per model meter
+var cut := 0.42       # the seat sits at this fraction of the full height (same as the old legless models)
+var _to_skel: Transform3D
+var _rest: Array[Transform3D] = []
+var _par: PackedInt32Array
+var _q: Array[Quaternion] = []
+var _g: Array[Transform3D] = []
+var B := {}           # bone name -> index
+
+# where each racer's old legless model was cut (fraction of full height); the seat sits there
+const CUT := {"robot": 0.3, "alien": 0.3, "ghost": 0.0, "cowboy": 0.42, "cowgirl": 0.42, "frankie": 0.38, "bride": 0.42,
+	"angel-girl": 0.42, "angel-boy": 0.42, "chicken": 0.28, "banana": 0.35}
+
+static func available(id: String) -> bool:
+	return ResourceLoader.exists("res://models/rigs/%s.glb" % id)
+
+func _init(id: String, vehicle_id: String, seated_height: float, cut_frac: float) -> void:
+	var scene: Node3D = (load("res://models/rigs/%s.glb" % id) as PackedScene).instantiate()
+	cut = cut_frac
+	# same size as the old seated model: its height was the part above the cut
+	s = seated_height / ((1.0 - cut) * FULL_HEIGHT)
+	scene.scale = Vector3.ONE * s
+	scene.position.y = -cut * FULL_HEIGHT * s
+	add_child(scene)
+	sk = scene.find_children("*", "Skeleton3D", true, false)[0]
+	ride = RIDES.get(vehicle_id, RIDES.kart)
+	# holder space -> skeleton space (walk the parents: the armature is usually scaled to centimeters)
+	var t := Transform3D.IDENTITY
+	var n: Node = sk
+	while n != self:
+		t = (n as Node3D).transform * t
+		n = n.get_parent()
+	_to_skel = t.affine_inverse()
+	var nb := sk.get_bone_count()
+	_par.resize(nb)
+	for i in nb:
+		B[sk.get_bone_name(i)] = i
+		_rest.append(sk.get_bone_rest(i))
+		_par[i] = sk.get_bone_parent(i)
+		_q.append(_rest[i].basis.get_rotation_quaternion())
+		_g.append(Transform3D.IDENTITY)
+	if ride.get("console", false): _add_console()
+	for mi in scene.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).extra_cull_margin = 1.0 # posed limbs leave the rest-pose bounds
+	pose({}, 0.0, 0.0)
+
+# the alien ship has no steering wheel, so a pilot gets a little control yoke on a pedestal to hold
+func _add_console() -> void:
+	var metal := RideParts.mat("chrome", Color("#e6e9f0"), {roughness = 0.3, metallic = 0.45, clearcoat = 0.8})
+	var glow := TrackBuilder.lit(Color("#6ff7c8"), {emission = Color("#6ff7c8"), energy = 1.4})
+	var dark := TrackBuilder.lit(Color("#2b2f3a"), {roughness = 0.5, metallic = 0.3})
+	var c: Vector3 = ride.wheel_c
+	var post := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.035; cm.bottom_radius = 0.06; cm.height = c.y + 0.05
+	post.mesh = cm; post.material_override = metal
+	post.position = Vector3(0, (c.y - 0.05) / 2.0, c.z + 0.06)
+	add_child(post)
+	var bar := MeshInstance3D.new()
+	var bm := CapsuleMesh.new()
+	bm.radius = 0.03; bm.height = ride.grip.x * 2.0 + 0.1
+	bar.mesh = bm; bar.material_override = dark
+	bar.rotation.z = PI / 2
+	bar.position = c
+	add_child(bar)
+	var gem := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.05; sm.height = 0.1
+	gem.mesh = sm; gem.material_override = glow
+	gem.position = c + Vector3(0, 0.05, 0.02)
+	add_child(gem)
+	_yoke = bar
+
+var _yoke: Node3D = null
+
+func _bone(name: String) -> int:
+	return B.get(name, -1)
+
+func _globals() -> void:
+	for i in _g.size():
+		var l := Transform3D(Basis(_q[i]), _rest[i].origin)
+		_g[i] = l if _par[i] < 0 else _g[_par[i]] * l
+
+func _pt(p: Vector3) -> Vector3:
+	return _to_skel * p
+
+# turn bone i so that its child (or `child_off`, in the bone's own space) points at `target` (skeleton space)
+func _aim(i: int, child: int, target: Vector3) -> void:
+	if i < 0 or child < 0: return
+	_globals()
+	var g := _g[i]
+	var cur := (g.basis * _rest[child].origin).normalized()
+	var want := (target - g.origin)
+	if want.length() < 0.0001: return
+	var r := Quaternion(cur, want.normalized())
+	var nb := Basis(r) * g.basis
+	var pb := _g[_par[i]].basis if _par[i] >= 0 else Basis.IDENTITY
+	_q[i] = (pb.inverse() * nb).get_rotation_quaternion()
+
+# turn bone i by `angle` around `axis` (skeleton space)
+func _turn(i: int, axis: Vector3, angle: float) -> void:
+	if i < 0 or abs(angle) < 0.0001: return
+	_globals()
+	var nb := Basis(axis.normalized(), angle) * _g[i].basis
+	var pb := _g[_par[i]].basis if _par[i] >= 0 else Basis.IDENTITY
+	_q[i] = (pb.inverse() * nb).get_rotation_quaternion()
+
+# two-bone reach: upper bone a, lower bone b, end bone c; `pole` pulls the middle joint (elbow/knee) toward it
+func _reach(a: int, b: int, c: int, target: Vector3, pole: Vector3) -> void:
+	if a < 0 or b < 0 or c < 0: return
+	_globals()
+	var S := _g[a].origin
+	var la := _rest[b].origin.length()
+	var lb := _rest[c].origin.length()
+	var to := target - S
+	var d: float = clampf(to.length(), abs(la - lb) + 0.01, la + lb - 0.01)
+	var dir := to.normalized()
+	var ca: float = clampf((la * la + d * d - lb * lb) / (2.0 * la * d), -1.0, 1.0)
+	var side := (pole - S) - dir * (pole - S).dot(dir)
+	if side.length() < 0.0001: side = Vector3.UP
+	side = side.normalized()
+	var elbow := S + dir * la * ca + side * la * sqrt(1.0 - ca * ca)
+	_aim(a, b, elbow)
+	_aim(b, c, S + dir * d)
+
+# k: the Kart (or {} for a still pose); called every frame
+func pose(k, dt: float, time: float, glance := 0.0, cheer := 0.0, flinch := 0.0) -> void:
+	for i in _q.size(): _q[i] = _rest[i].basis.get_rotation_quaternion()
+	var steer: float = k.steer_vis if k is Kart else 0.0
+	var boost: bool = k.boost_time > 0 if k is Kart else false
+	var speed_f: float = clampf(abs(k.speed) / 25.0, 0.0, 1.0) if k is Kart else 0.0
+	var up := Vector3.UP
+	# --- spine: sit up, lean forward for bikes and boosts, lean into the corner ---
+	var pitch: float = ride.lean + (0.12 if boost else 0.0)
+	var roll: float = steer * 0.12 * speed_f
+	for nm in ["Spine02", "Spine01", "Spine"]:
+		var i := _bone(nm)
+		_turn(i, Vector3.RIGHT, pitch / 3.0)
+		_turn(i, Vector3.FORWARD, -roll / 3.0)
+	# --- head: look where you're going, glance at racers alongside, shake when hit ---
+	var head := _bone("Head")
+	var yaw: float = glance + sin(flinch * 40.0) * 0.2 * (flinch / 0.5)
+	_turn(_bone("neck"), up, yaw * 0.4)
+	_turn(head, up, yaw * 0.6)
+	_turn(head, Vector3.RIGHT, -pitch * 0.6) # keep eyes on the road when leaning
+	# --- legs: forward to the pedals or pegs ---
+	for side in [1.0, -1.0]:
+		var pre := "Left" if side > 0 else "Right"
+		var f: Vector3 = ride.foot
+		var foot := _pt(Vector3(f.x * side, f.y, f.z))
+		var knee_pole := _pt(Vector3(f.x * side * 1.6, 1.2, 0.6))
+		_reach(_bone(pre + "UpLeg"), _bone(pre + "Leg"), _bone(pre + "Foot"), foot, knee_pole)
+		_aim(_bone(pre + "Foot"), _bone(pre + "ToeBase"), foot + _pt(Vector3(0, -0.1, 1)) - _pt(Vector3.ZERO))
+	# --- arms: hands on the wheel or bars, turning with your steering ---
+	for side in [1.0, -1.0]:
+		var pre := "Left" if side > 0 else "Right"
+		var g: Vector3 = ride.grip
+		var hand := Vector3(g.x * side, g.y, g.z)
+		if ride.get("bars", false):
+			# handlebars swing around the steering head: one grip comes back, the other goes forward
+			hand.z += side * steer * ride.turn * g.x
+		else:
+			var c: Vector3 = ride.wheel_c
+			hand = c + (hand - c).rotated(ride.column.normalized(), steer * ride.turn * 0.5)
+		if side < 0 and cheer > 0:
+			# "got 'em!": the right fist goes up and pumps
+			var c2 := cheer / 0.7
+			hand = Vector3(-0.28, 1.15 + 0.12 * sin(c2 * PI * 4), 0.15)
+		var elbow_pole := _pt(Vector3(g.x * side * 2.5, -0.6, -0.4))
+		_reach(_bone(pre + "Arm"), _bone(pre + "ForeArm"), _bone(pre + "Hand"), _pt(hand), elbow_pole)
+	if _yoke != null: _yoke.rotation = Vector3(0, 0, PI / 2 - steer * ride.turn * 0.5)
+	# idle life: breathing and the engine's shake
+	_turn(_bone("Spine01"), Vector3.RIGHT, sin(time * 2.2) * 0.015)
+	position.y = sin(time * 31.0) * 0.008 * speed_f
+	for i in _q.size(): sk.set_bone_pose_rotation(i, _q[i])

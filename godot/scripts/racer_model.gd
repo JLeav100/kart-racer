@@ -32,6 +32,7 @@ var wheel_steerers: Array = []
 # the driver comes alive: leans into turns, glances at racers alongside, cheers when passing, wobbles when hit
 var driver: Node3D = null
 var driver_pivot: Node3D = null
+var rig: RigDriver = null # a driver with a skeleton: hands on the wheel, real reactions
 var _glance := 0.0
 var _cheer := 0.0
 var _flinch := 0.0
@@ -174,7 +175,11 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look 
 		lid.position.y = y - 0.02
 		body.add_child(lid)
 		body.add_child(dome)
-	driver = Models.model_node(character.id, {height = character.seated})
+	if RigDriver.available(character.id):
+		rig = RigDriver.new(character.id, vehicle.id, character.seated, RigDriver.CUT.get(character.id, 0.42))
+		driver = rig
+	else:
+		driver = Models.model_node(character.id, {height = character.seated})
 	if driver != null:
 		# a pivot at the seat, so the driver turns and leans from the hips
 		driver_pivot = Node3D.new()
@@ -592,12 +597,17 @@ func _animate_driver(k: Kart, dt: float, time: float) -> void:
 		r.y += sin(_flinch * 40.0) * 0.12 * (_flinch / 0.5)
 		r.x += 0.15 * (_flinch / 0.5)
 	if not driver_pivot.has_meta("seat_y"): driver_pivot.set_meta("seat_y", driver_pivot.position.y)
+	if rig != null:
+		# the skeleton does the leaning, looking and cheering; the seat stays put
+		rig.pose(k, dt, time, _glance, _cheer, _flinch)
+		return
 	driver_pivot.rotation = r
 	driver_pivot.position.y = float(driver_pivot.get_meta("seat_y")) + pos.y
 
 # a resting pose for the lobby showroom: no effects, wheels still
 func pose() -> void:
 	body.rotation = Vector3.ZERO
+	if rig != null: rig.pose({}, 0.0, 0.0)
 	for s in sparks: s.visible = false
 
 func sync(k: Kart, dt: float, time: float) -> void:
