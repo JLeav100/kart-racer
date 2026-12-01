@@ -86,11 +86,12 @@ static func _init_shared() -> void:
 	_flame_mat.albedo_color.a = 0.85
 	_flame_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_shield_mat = StandardMaterial3D.new()
-	_shield_mat.albedo_color = Color(0.48, 0.91, 1.0, 0.12)
+	# a warm golden bubble, so it never looks like the saucer's clear glass dome
+	_shield_mat.albedo_color = Color(1.0, 0.85, 0.4, 0.12)
 	_shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_shield_mat.emission_enabled = true
-	_shield_mat.emission = Color("#3fc8ff")
-	_shield_mat.emission_energy_multiplier = 0.4
+	_shield_mat.emission = Color("#ffc84a")
+	_shield_mat.emission_energy_multiplier = 0.7
 	_shield_mat.rim_enabled = true
 	_shield_mat.rim = 1.0
 	_shield_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -280,7 +281,7 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look 
 		osm.radius = 2.0; osm.height = 4.0
 		own_shield.mesh = osm
 		var om := _shield_mat.duplicate() as StandardMaterial3D
-		om.albedo_color = Color(0.48, 0.91, 1.0, 0.03)
+		om.albedo_color = Color(1.0, 0.85, 0.4, 0.03)
 		om.emission_energy_multiplier = 0.15
 		om.rim = 0.6
 		own_shield.material_override = om
@@ -422,8 +423,8 @@ func _make_spray(at: Vector3) -> CPUParticles3D:
 	q.size = Vector2(0.14, 0.14)
 	q.material = _spray_mat
 	e.mesh = q
-	e.amount = 28
-	e.lifetime = 0.38
+	e.amount = 16
+	e.lifetime = 0.32
 	e.local_coords = false
 	e.emitting = false
 	e.position = at
@@ -447,8 +448,8 @@ func _make_smoke(at: Vector3) -> CPUParticles3D:
 	q.size = Vector2(0.9, 0.9)
 	q.material = _smoke_mat
 	e.mesh = q
-	e.amount = 18
-	e.lifetime = 0.9
+	e.amount = 10
+	e.lifetime = 0.8
 	e.local_coords = false
 	e.emitting = false
 	e.position = at

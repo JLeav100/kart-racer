@@ -9,7 +9,7 @@ const WHEELS_AT = {
 	kart = {r = 0.45, w = 0.34, pts = [Vector3(-0.84, 0.45, -0.87), Vector3(0.84, 0.45, -0.87), Vector3(-0.84, 0.45, 0.77), Vector3(0.84, 0.45, 0.77)]},
 	bike = {r = 0.47, w = 0.26, pts = [Vector3(0, 0.47, -0.84), Vector3(0, 0.47, 0.82)]},
 	# the saucer has no wheels: its "wheels" are pods underneath
-	saucer = {r = 0.32, w = 0.3, pts = [Vector3(-0.85, 0.12, -0.75), Vector3(0.85, 0.12, -0.75), Vector3(-0.85, 0.12, 0.75), Vector3(0.85, 0.12, 0.75)]},
+	saucer = {r = 0.32, w = 0.3, pts = [Vector3(-0.62, -0.08, -0.55), Vector3(0.62, -0.08, -0.55), Vector3(-0.62, -0.08, 0.55), Vector3(0.62, -0.08, 0.55)]},
 }
 
 static var _mats := {}
@@ -57,6 +57,10 @@ static func engine_node(engine_id: String, exhaust: Vector3) -> Node3D:
 			# one small round muffler with a short tailpipe
 			_mesh(n, _cyl(0.13, 0.5), chrome, Vector3(0, 0, -0.05), Vector3(PI / 2, 0, 0))
 			_mesh(n, _cyl(0.06, 0.3), dark, Vector3(0, 0.02, -0.4), Vector3(PI / 2, 0, 0))
+			# brass straps and a flared tip so it reads as a little muffler, not a tube
+			var brass := mat("brass", Color("#e0a63a"), {roughness = 0.3, metallic = 0.5})
+			for zz in [0.12, -0.2]: _mesh(n, _cyl(0.142, 0.05), brass, Vector3(0, 0, zz), Vector3(PI / 2, 0, 0))
+			_mesh(n, _cyl(0.09, 0.08, 0.06), brass, Vector3(0, 0.02, -0.58), Vector3(PI / 2, 0, 0))
 		"rocket":
 			# a big rocket nozzle with red fins and a glowing throat
 			var red := mat("rocketred", Color("#d8342c"), {roughness = 0.4, metallic = 0.3, clearcoat = 0.6})
@@ -101,7 +105,7 @@ static func wheels_node(wheel_id: String, vehicle_id: String) -> Dictionary:
 	var spinners := []
 	var saucer := vehicle_id == "saucer"
 	for p in info.pts:
-		var side := 1.0 if p.x >= 0 else -1.0
+		var side := 0.0 if abs(p.x) < 0.01 else (1.0 if p.x > 0 else -1.0)  # bikes: wheels on the center line
 		var w := Node3D.new()
 		w.position = p
 		n.add_child(w)

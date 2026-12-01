@@ -11,6 +11,9 @@ var effects := 1.0     # 0..1
 var laps := 3
 var items_on := true
 var cup_races := 3     # 1 = single races, 3 or 4 = a cup with points
+var quality := 2       # 2 = best graphics, 1 = faster
+var cpu_count := 4     # computer racers
+var cpu_level := 1     # Pup, Wolf, T-Rex
 
 # records per track id: {best_lap, best_lap_by, best_race, best_race_by}
 var records := {}
@@ -32,6 +35,9 @@ func _init(disabled := false) -> void:
 	items_on = bool(cfg.get_value("settings", "items_on", items_on))
 	cup_races = int(cfg.get_value("settings", "cup_races", cup_races))
 	if not cup_races in CUP_CHOICES: cup_races = 3
+	quality = clampi(int(cfg.get_value("settings", "quality", quality)), 1, 2)
+	cpu_count = clampi(int(cfg.get_value("settings", "cpu_count", cpu_count)), 0, 7)
+	cpu_level = clampi(int(cfg.get_value("settings", "cpu_level", cpu_level)), 0, 2)
 	records = cfg.get_value("progress", "records", {})
 	trophies = cfg.get_value("progress", "trophies", {})
 	cups_finished = int(cfg.get_value("progress", "cups_finished", 0))
@@ -46,6 +52,9 @@ func save() -> void:
 	cfg.set_value("settings", "laps", laps)
 	cfg.set_value("settings", "items_on", items_on)
 	cfg.set_value("settings", "cup_races", cup_races)
+	cfg.set_value("settings", "quality", quality)
+	cfg.set_value("settings", "cpu_count", cpu_count)
+	cfg.set_value("settings", "cpu_level", cpu_level)
 	cfg.set_value("progress", "records", records)
 	cfg.set_value("progress", "trophies", trophies)
 	cfg.set_value("progress", "cups_finished", cups_finished)

@@ -63,8 +63,10 @@ func _ready() -> void:
 			test[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	randomize()
 	if test.has("seed"): seed(int(test.seed))
-	quality = int(test.get("quality", "2"))
 	save = SaveData.new(test.has("auto"))
+	quality = int(test.get("quality", str(save.quality)))
+	cpu_count = save.cpu_count
+	cpu_level = save.cpu_level
 	if test.has("laps"): save.laps = int(test.laps)
 	if test.has("cup"): save.cup_races = int(test.cup)
 	sfx = Sfx.new()
@@ -488,10 +490,12 @@ func update_lobby(dt: float) -> void:
 		if input.pressed(id, "assist"):
 			s.assist = not s.assist
 			sfx.play("select")
-		if input.pressed(id, "item"):
+		# the computer racers' count and level belong to the first player in the lobby, and lock once they're ready
+		var host: bool = idx == _host_slot() and not s.ready
+		if host and input.pressed(id, "item"):
 			cpu_count = (cpu_count + 1) % (MAX_RACERS - joined + 1)
 			sfx.play("select")
-		if input.pressed(id, "drift") and not input.pressed(id, "confirm"):
+		if host and input.pressed(id, "drift") and not input.pressed(id, "confirm"):
 			cpu_level = (cpu_level + 1) % AI.SKILL_ORDER.size()
 			sfx.play("select")
 		if not s.ready:
@@ -558,6 +562,11 @@ func update_lobby(dt: float) -> void:
 	_lobby_camera(dt)
 	draw_lobby(all_ready)
 	for b in lobby_bars: if is_instance_valid(b): b.queue_redraw()
+
+func _host_slot() -> int:
+	for i in slots.size():
+		if slots[i] != null: return i
+	return -1
 
 func _lobby_camera(dt: float) -> void:
 	# behind the panels: the start line at night, the camera drifting slowly
@@ -653,7 +662,9 @@ func draw_lobby(all_ready: bool) -> void:
 		bottom.add_child(st)
 	var lvl: Dictionary = AI.SKILLS[AI.SKILL_ORDER[cpu_level]]
 	var lvl_desc = {pup = "easy", wolf = "races hard", trex = "very hard"}
-	bottom.add_child(_button_line(["X", " Computer racers: %d     Bumper: level %s (%s)     " % [cpu_count, lvl.name, lvl_desc[lvl.id]], "Menu", " Settings"], int(em * 0.9)))
+	var host := _host_slot()
+	var who := ("P%d: " % (host + 1)) if host >= 0 else ""
+	bottom.add_child(_button_line([who, "X", " Computer racers: %d     Bumper: level %s (%s)     " % [cpu_count, lvl.name, lvl_desc[lvl.id]], "Menu", " Settings"], int(em * 0.9)))
 	lobby_ui.add_child(bottom)
 	bottom.size = Vector2(S.x * 0.97, 0)
 	await get_tree().process_frame
@@ -888,6 +899,8 @@ func update_menu(dt: float) -> void:
 				"resume": _close_menu()
 				"quality":
 					quality = 1 if quality >= 2 else 2
+					save.quality = quality
+					save.save()
 					_apply_quality()
 					sfx.play("select")
 					_draw_menu()
@@ -959,7 +972,7 @@ func _draw_menu() -> void:
 		var l2 := Hud.label("The race carries on by itself once it reconnects.", int(em * 0.8), Color(1, 1, 1, 0.75), false)
 		l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lines.append(l2)
-		lines.append(_button_line(["Or press ", "A", " on any controller to let the computer drive for them"], int(em * 0.85)))
+		lines.append(_button_line(["Or press ", "Y", " on any controller to let the computer drive for them"], int(em * 0.85)))
 		_card(pause_ui, lines, em * 26)
 		pause_ui.visible = true
 		return
@@ -1022,7 +1035,9 @@ func _update_dropped() -> void:
 	if not lost:
 		_close_menu()
 		return
-	if input.any_pressed("confirm") != null:
+	# Y (not A, which is the gas everyone is pressing) hands the racer to the computer
+	menu.t = menu.get("t", 0.0) + get_process_delta_time()
+	if menu.t > 1.5 and input.any_pressed("assist") != null:
 		for k in humans:
 			if input.dropped(k.device_id): k.set_meta("cpu_drive", true)
 		_close_menu()
@@ -1055,6 +1070,9 @@ func new_cup() -> void:
 	var pts := []
 	pts.resize(entrants.size())
 	pts.fill(0)
+	save.cpu_count = cpu_count
+	save.cpu_level = cpu_level
+	save.save()
 	cup = {races = save.cup_races, round = 1, entrants = entrants, grid = grid, points = pts, level = AI.SKILL_ORDER[cpu_level], results = []}
 	_remember_paints()
 
@@ -1223,6 +1241,7 @@ func step_race(dt: float) -> void:
 				var sk: Dictionary = k.skill if not k.skill.is_empty() else AI.SKILLS.pup
 				k.speed_scale = k.base_scale * clampf(1.0 - ahead * 0.0011, sk.catch[0], sk.catch[1])
 		if k.is_human and k.branch == null and (k.assist or test.has("assistbots")): _helper_safety(k, ctl)
+		elif not k.is_human and k.branch == null: _cpu_dodge(k, ctl)
 		if can_drive and k.item != null and not k.finished and k.branch == null:
 			var wants: bool
 			if k.is_human and not test.has("botplayers") and not test.has("assistbots"):
@@ -1261,7 +1280,7 @@ func step_race(dt: float) -> void:
 				input.rumble(k.device_id, 0.6, 0.6, 400)
 		elif lap > k.lap:
 			if k.lap >= 1 and race_time > 0: k.best_lap = min(k.best_lap, race_time - k.lap_start)
-			k.lap_start = race_time
+			k.lap_start = max(race_time, 0.0) # the first lap starts at GO, not at the countdown
 			k.lap = lap
 			if k.is_human and lap > 1:
 				flash(k, "Final lap!" if lap == laps else "Lap %d" % lap)
@@ -1314,6 +1333,52 @@ func _helper_safety(k: Kart, ctl: Dictionary) -> void:
 				if k.y <= 0.0001 and k.get_meta("helper_hop", -10.0) < race_time - 0.8:
 					k.vy = 3.4
 					k.set_meta("helper_hop", race_time)
+
+# Computer racers see the bouncing pumpkins coming too. How often they steer around one depends on their level
+# (Pup still blunders into plenty), but none of them get the helper's free bounce or hop.
+const CPU_DODGE := {pup = 0.45, wolf = 0.75, trex = 0.92}
+func _cpu_dodge(k: Kart, ctl: Dictionary) -> void:
+	var L := track.length
+	var chance: float = CPU_DODGE.get(k.skill.get("id", "pup"), 0.5)
+	var plans: Dictionary = k.get_meta("dodge_plans", {})
+	for h in fx.hazards:
+		var g: Dictionary = h.group
+		if g.type != "hopper": continue
+		var it: Dictionary = h.item
+		# the shockwave covers most of the road, so the real dodge is hopping it as the ring arrives
+		var s: Dictionary = h.state
+		if g.has("wave") and s.get("wave_on", false) and s.has("x"):
+			var wd := Vector2(k.x - s.x, k.z - s.z).length()
+			if wd > g.r and wd > s.wave_r - 0.6 and wd - s.wave_r < 3.5 and k.y <= 0.0001:
+				var wkey := "%s|%s|w%d" % [g.name, str(it.at), int(floor((race_time + float(it.get("phase", 0.0))) / float(g.period)))]
+				if not plans.has(wkey):
+					if plans.size() > 24: plans.clear()
+					plans[wkey] = randf() < chance
+					k.set_meta("dodge_plans", plans)
+				if plans[wkey]:
+					# a well-timed hop clears the ring (same as a player's drift hop timed right)
+					k.hazard_immune[g.name + "_wave"] = 0.3
+					if k.get_meta("helper_hop", -10.0) < race_time - 0.8:
+						k.vy = 3.0
+						k.set_meta("helper_hop", race_time)
+		var ahead: float = fposmod(float(it.at) - k.track_dist, L)
+		if ahead < 0.5 or ahead > 30.0 or abs(k.track_lateral - float(it.lateral)) > g.r + 3.0: continue
+		# decide once per pumpkin per lap whether this racer spots it
+		var key := "%s|%s|%d" % [g.name, str(it.at), k.lap]
+		if not plans.has(key):
+			if plans.size() > 24: plans.clear()
+			plans[key] = randf() < chance
+			k.set_meta("dodge_plans", plans)
+		if not plans[key]: continue
+		var hw: float = track.half_width_at(k.track_index) - 1.2
+		var side := 1.0 if k.track_lateral >= float(it.lateral) else -1.0
+		var want: float = float(it.lateral) + side * (g.r + 3.4)
+		if abs(want) > hw:
+			side = -side
+			want = float(it.lateral) + side * (g.r + 3.4)
+		ctl.steer = AI.steer_toward(k, track, clampf(want, -hw, hw), AI.look_ahead(k, track, 6, 0.4))
+		if ahead < 4.0: k.hazard_immune[g.name] = max(k.hazard_immune.get(g.name, 0.0), 0.3) # squeezed past it
+		return
 
 # Rocket start: press the gas while the "1" is showing. Holding it from the very start makes the engine sputter.
 func _countdown_gas() -> void:
@@ -1584,7 +1649,7 @@ func _who_chip(k: Kart, em: float) -> Label:
 
 func update_results(dt: float) -> void:
 	results_time += dt
-	if results_time < 1.5: return
+	if results_time < 2.5: return # everyone is still pumping A (gas) as they cross the line
 	if results_ui.has_meta("confirm"):
 		for k in humans:
 			if input.pressed(k.device_id, "confirm"):
@@ -1712,7 +1777,7 @@ func show_podium() -> void:
 		var m := RacerModel.new(Roster.CHARACTERS[e.char], Roster.VEHICLES[e.veh], -1, look)
 		m.pose()
 		m.root.position = Vector3(xs[place], heights[place] + 0.07, 0)
-		m.root.rotation.y = PI # facing the camera
+		m.root.rotation.y = 0.0 # facing the camera (which stands in front of the stage)
 		root.add_child(m.root)
 		podium_models.append({model = m, place = place, y = heights[place] + 0.07})
 		var tag := Label3D.new()
@@ -1826,7 +1891,7 @@ func update_podium(dt: float) -> void:
 			if pm.place == 0:
 				# the winner hops and spins
 				m.root.position.y = pm.y + abs(sin(results_time * 3.2)) * 0.8
-				m.root.rotation.y = PI + sin(results_time * 1.6) * 0.6
+				m.root.rotation.y = sin(results_time * 1.6) * 0.6
 			else:
 				m.root.position.y = pm.y + abs(sin(results_time * 2.0 + pm.place)) * 0.2
 		fx.animate(dt, time, 0, [], [])
