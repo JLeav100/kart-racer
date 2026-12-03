@@ -155,7 +155,7 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look 
 	wheel_steerers = wh.steerers
 	lift = wh.lift
 	body.position.y = lift
-	engine_part = RideParts.engine_node(look.get("engine", "putt"), c.exhaust)
+	engine_part = RideParts.engine_node(look.get("engine", "putt"), c.exhaust, vehicle.id)
 	body.add_child(engine_part)
 	if vm != null: body.move_child(wh.node, 0)
 	if c.has("dome"):

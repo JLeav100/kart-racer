@@ -47,9 +47,30 @@ static func _cyl(r: float, h: float, r2 := -1.0, seg := 24) -> CylinderMesh:
 
 # ---------------- engines ----------------
 # exhaust = the ride's exhaust point (Roster.VEHICLES[].model.exhaust)
-static func engine_node(engine_id: String, exhaust: Vector3) -> Node3D:
+# The Meshy models of each part (from the concepts Jordan approved). How each one is turned so it faces the
+# back of the ride, and how long it is (meters, front to back once turned).
+const ENGINE_MODELS := {
+	putt = {yaw = -PI / 2, length = 0.9, lift = 0.08},
+	rocket = {yaw = -PI / 2, length = 1.05, lift = 0.05},
+	zippy = {yaw = -PI / 2, length = 0.8, lift = 0.02},
+	drift = {yaw = PI, length = 0.75, lift = 0.1},
+}
+const WHEEL_SIZE := {monster = 1.32, slick = 1.06, bouncy = 1.15}
+
+# where the engine model sits relative to the exhaust point, per ride: up on the back deck where you can see it
+const ENGINE_SPOT := {kart = Vector3(0, 0.48, 0.42), bike = Vector3(-0.2, 0.12, 0.38), saucer = Vector3(0, 0.34, 0.3)}
+const ENGINE_SCALE := {kart = 1.3, bike = 1.0, saucer = 1.25}
+
+static func engine_node(engine_id: String, exhaust: Vector3, vehicle_id := "") -> Node3D:
 	var n := Node3D.new()
 	n.position = exhaust + Vector3(0, 0, 0.15)
+	var em: Dictionary = ENGINE_MODELS.get(engine_id, {})
+	if not em.is_empty() and Models.has("engine-" + engine_id):
+		var m := Models.model_node("engine-" + engine_id, {yaw = em.yaw, length = em.length * ENGINE_SCALE.get(vehicle_id, 1.0), floor = false, extra = {roughness = 0.45}})
+		m.position = Vector3(0, em.lift, 0.2) if vehicle_id == "" else ENGINE_SPOT.get(vehicle_id, Vector3.ZERO) + Vector3(0, em.lift, 0)
+		n.add_child(m)
+		n.set_meta("model", true)
+		return n
 	var chrome := mat("chrome", Color("#e6e9f0"), {roughness = 0.3, metallic = 0.45, clearcoat = 0.8})
 	var dark := mat("darkmetal", Color("#4a4e60"), {roughness = 0.4, metallic = 0.4})
 	match engine_id:
@@ -114,6 +135,15 @@ static func wheels_node(wheel_id: String, vehicle_id: String) -> Dictionary:
 		var axle := Node3D.new() # spins around x as the ride rolls
 		w.add_child(axle)
 		spinners.append(axle)
+		if Models.has("wheels-" + wheel_id):
+			# the Meshy wheel, hub facing out on each side
+			var r: float = info.r * WHEEL_SIZE.get(wheel_id, 1.1) * (1.12 if saucer else 1.0)
+			lift = r - info.r
+			w.position = p + Vector3(side * 0.08 if not saucer else 0.0, lift, 0)
+			var yaw := PI / 2 if side >= 0 else -PI / 2
+			var wm := Models.model_node("wheels-" + wheel_id, {height = r * 2.0, yaw = yaw, floor = false, extra = {roughness = 0.5}})
+			axle.add_child(wm)
+			continue
 		match wheel_id:
 			"monster":
 				# big chunky off-road tyres with tread blocks and a yellow hub

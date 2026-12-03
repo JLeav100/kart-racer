@@ -2271,6 +2271,7 @@ func _render_garage(out: String) -> void:
 		for e in Roster.ENGINES: combos.append([v, {engine = e.id, wheels = "standard", paint = "classic"}, "%s_engine_%s" % [Roster.VEHICLES[v].id, e.id]])
 		for w in Roster.WHEELS: combos.append([v, {engine = "putt", wheels = w.id, paint = "classic"}, "%s_wheels_%s" % [Roster.VEHICLES[v].id, w.id]])
 	for p in Roster.PAINTS: combos.append([0, {engine = "rocket", wheels = "slick", paint = p.id}, "kart_paint_%s" % p.id])
+	if test.has("only"): combos = combos.filter(func(c): return str(c[2]).contains(test.only))
 	for c in combos:
 		sr.show_ride(ch, Roster.VEHICLES[c[0]], c[1])
 		sr.turntable.rotation.y = float(test.get("yaw", "2.4"))
