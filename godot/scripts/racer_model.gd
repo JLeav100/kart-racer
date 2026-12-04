@@ -232,7 +232,8 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look 
 	flame.mesh = cone
 	flame.material_override = _flame_mat
 	flame.rotation.x = -PI / 2 # tip points backwards (-z)
-	flame.position = c.exhaust + Vector3(0, 0, -0.6)
+	var exhaust_at: Vector3 = engine_part.get_meta("nozzle", c.exhaust)
+	flame.position = exhaust_at + Vector3(0, 0, -0.6)
 	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flame.visible = false
 	body.add_child(flame)
@@ -240,7 +241,7 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look 
 	flame_light.light_color = Color("#ffa040")
 	flame_light.light_energy = 2.5
 	flame_light.omni_range = 5.0
-	flame_light.position = c.exhaust + Vector3(0, 0.3, -0.8)
+	flame_light.position = exhaust_at + Vector3(0, 0.3, -0.8)
 	flame_light.visible = false
 	body.add_child(flame_light)
 

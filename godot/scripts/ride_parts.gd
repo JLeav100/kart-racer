@@ -50,7 +50,7 @@ static func _cyl(r: float, h: float, r2 := -1.0, seg := 24) -> CylinderMesh:
 # The Meshy models of each part (from the concepts Jordan approved). How each one is turned so it faces the
 # back of the ride, and how long it is (meters, front to back once turned).
 const ENGINE_MODELS := {
-	putt = {yaw = -PI / 2, length = 0.9, lift = 0.08},
+	putt = {yaw = -PI / 2, length = 1.05, lift = 0.1},
 	rocket = {yaw = -PI / 2, length = 1.05, lift = 0.05},
 	zippy = {yaw = -PI / 2, length = 0.8, lift = 0.02},
 	drift = {yaw = PI, length = 0.75, lift = 0.1},
@@ -58,8 +58,9 @@ const ENGINE_MODELS := {
 const WHEEL_SIZE := {monster = 1.32, slick = 1.06, bouncy = 1.15}
 
 # where the engine model sits relative to the exhaust point, per ride: up on the back deck where you can see it
-const ENGINE_SPOT := {kart = Vector3(0, 0.48, 0.42), bike = Vector3(-0.2, 0.12, 0.38), saucer = Vector3(0, 0.34, 0.3)}
-const ENGINE_SCALE := {kart = 1.3, bike = 1.0, saucer = 1.25}
+# kart: on the deck between the seat and the wing; bike: up behind the rider, above the back wheel; saucer: on the rim
+const ENGINE_SPOT := {kart = Vector3(0, 0.5, 0.66), bike = Vector3(-0.2, 0.66, 0.3), saucer = Vector3(0, 0.4, 0.12)}
+const ENGINE_SCALE := {kart = 1.3, bike = 0.85, saucer = 1.2}
 
 static func engine_node(engine_id: String, exhaust: Vector3, vehicle_id := "") -> Node3D:
 	var n := Node3D.new()
@@ -70,6 +71,9 @@ static func engine_node(engine_id: String, exhaust: Vector3, vehicle_id := "") -
 		m.position = Vector3(0, em.lift, 0.2) if vehicle_id == "" else ENGINE_SPOT.get(vehicle_id, Vector3.ZERO) + Vector3(0, em.lift, 0)
 		n.add_child(m)
 		n.set_meta("model", true)
+		# the boost fire comes out of the back of the engine
+		var half: float = em.length * ENGINE_SCALE.get(vehicle_id, 1.0) * 0.5
+		n.set_meta("nozzle", n.position + m.position + Vector3(0, 0, -half))
 		return n
 	var chrome := mat("chrome", Color("#e6e9f0"), {roughness = 0.3, metallic = 0.45, clearcoat = 0.8})
 	var dark := mat("darkmetal", Color("#4a4e60"), {roughness = 0.4, metallic = 0.4})
@@ -185,7 +189,9 @@ static func wheels_node(wheel_id: String, vehicle_id: String) -> Dictionary:
 				var knot := SphereMesh.new()
 				knot.radius = r * 0.12; knot.height = r * 0.24
 				_mesh(axle, knot, bm, Vector3(side * r * 0.8, 0, 0))
-	if saucer and wheel_id == "monster":
+	if saucer and Models.has("wheels-" + wheel_id):
+		lift = 0.32 # stand the saucer up on its wheels so they show whole, not sliced by the hull
+	elif saucer and wheel_id == "monster":
 		lift = 0.18
 	elif saucer:
 		lift = 0.1
@@ -215,7 +221,7 @@ static func icon_node(kind: String, id: String) -> Node3D:
 	var first: Node3D = w.node.get_child(0)
 	w.node.remove_child(first)
 	first.position = Vector3.ZERO
-	first.rotation.y = PI * 0.3
+	first.rotation.y = PI * 0.12 # mostly side-on, so the colored hub shows
 	holder.add_child(first)
 	w.node.free()
 	return holder
