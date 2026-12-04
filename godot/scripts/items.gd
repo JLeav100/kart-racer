@@ -110,7 +110,7 @@ func roll(k: Kart, race) -> String:
 		if id == "trex":
 			var busy := rex != null
 			for o in race.karts:
-				if o.item == "trex": busy = true
+				if o.item == "trex" or (o.roll_time > 0 and o.roll_item == "trex"): busy = true
 			if busy: continue
 		list.append([id, table[id]])
 	var total := 0.0

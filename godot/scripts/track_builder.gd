@@ -38,6 +38,22 @@ func textured(tex: Texture2D, rough := 0.85) -> StandardMaterial3D:
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
 
+# stone blocks for the undersides of raised road and the pillars holding it up (instead of flat color),
+# mapped by world position so it fits any size; the vertex color tints it to each section's palette
+var _stone_mat: StandardMaterial3D = null
+func stone_mat() -> StandardMaterial3D:
+	if _stone_mat == null:
+		_stone_mat = StandardMaterial3D.new()
+		_stone_mat.albedo_texture = load("res://textures/manor/crypt_stone.png")
+		_stone_mat.vertex_color_use_as_albedo = true
+		_stone_mat.uv1_triplanar = true
+		_stone_mat.uv1_world_triplanar = true
+		_stone_mat.uv1_scale = Vector3(0.22, 0.22, 0.22)
+		_stone_mat.roughness = 0.9
+		_stone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_stone_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return _stone_mat
+
 func flat_mat() -> StandardMaterial3D:
 	if _flat_mat == null:
 		_flat_mat = StandardMaterial3D.new()
@@ -398,7 +414,7 @@ func _chunk(accs: Dictionary, i0: int, i1: int, mid: int, d_mid: float, deck: bo
 			strip(accs, "out|" + ist.outsideTex, _tex_mat(ist.outsideTex, 0.85), i0, i1, out_off, out_off, bottom, out_top, 6.0, true, "side")
 	if deck or rocking or track.py[mid] > 1.5:
 		var uy := func(i, lat): return y_at(i, lat) - 0.9
-		strip(accs, "flat", flat, i0, i1, func(i): return -track.wo[i] - outer - 0.3, func(i): return track.wo[i] + outer + 0.3, uy, uy, 10.0, false, "up", Color(st.get("under", "#2a2230")), true)
+		strip(accs, "under|stone", stone_mat(), i0, i1, func(i): return -track.wo[i] - outer - 0.3, func(i): return track.wo[i] + outer + 0.3, uy, uy, 10.0, false, "up", Color(st.get("under", "#2a2230")).lightened(0.35), true)
 	if interior != null:
 		var W := func(i): return track.wo[i] + outer + 0.2
 		var roof_m: Material = _tex_mat(ist.roofTex, 0.9) if ist.has("roofTex") else flat
@@ -444,7 +460,10 @@ func _build_pillars() -> void:
 		mm.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(1, h, 1)), Vector3(s.x, -0.3 + h / 2, s.y)))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	mmi.material_override = lit(Color(theme.get("pillar", theme.wallA)))
+	var pm := stone_mat().duplicate() as StandardMaterial3D
+	pm.vertex_color_use_as_albedo = false
+	pm.albedo_color = Color(theme.get("pillar", theme.wallA)).lightened(0.45)
+	mmi.material_override = pm
 	root.add_child(mmi)
 
 func _build_start() -> void:

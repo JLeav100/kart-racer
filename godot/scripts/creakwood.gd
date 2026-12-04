@@ -55,7 +55,7 @@ static func definition() -> Dictionary:
 		itemRows = [200.0, 470.0, 690.0, 1010.0, 1540.0],
 		wisps = [{at = 1380.0, lateral = -4.0}, {at = 1386.0, lateral = -4.0}, {at = 1392.0, lateral = -4.0}, {at = 1398.0, lateral = -4.0}, {at = 1404.0, lateral = -4.0}],
 		hazards = [
-			{name = "pumpkin", type = "hopper", r = 1.6, slow = 0.75, push = 3.0, spin = true, period = 1.6, height = 2.8, solidBelow = 0.9, wave = {r = 9.5, time = 0.95},
+			{name = "pumpkin", type = "hopper", r = 1.6, slow = 0.75, push = 3.0, spin = true, period = 1.6, height = 2.8, solidBelow = 0.9, wave = {r = 6.5, time = 0.8}, # wave leaves a clear lane on the far side of the road
 				items = _items([[150, 5.5], [172, -5.5], [222, 5.5], [240, -5.5], [268, 5.5], [290, -5.5]], "hopper")},
 			{name = "chair", type = "orbiter", r = 1.6, slow = 0.6, push = 3.0, spin = true, period = 5.0, radius = 2.0, every = 8.0, pause = 1.0,
 				items = _items([[366, -8], [378, 8], [390, -8], [402, 8], [414, -8, 1.5]], "orbiter")},

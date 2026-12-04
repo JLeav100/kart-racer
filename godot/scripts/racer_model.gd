@@ -3,6 +3,8 @@ class_name RacerModel
 extends RefCounted
 
 const TAG_LAYER_BASE := 1 # player i's tag is on render layer bit (1 + i); their own camera hides it
+const RACER_LAYER := 11    # every racer's own meshes (the contact shadow skips them)
+const OWN_LAYER_BASE := 12 # player i's "only I see this" effects (a faint shield) are on bit (12 + i)
 
 var root := Node3D.new()
 var body := Node3D.new()
@@ -25,6 +27,20 @@ var rocket: Node3D = null
 var shield: MeshInstance3D
 var emblem: Node3D = null
 var tag: Label3D = null
+var wheel_spinners: Array = []
+var wheel_steerers: Array = []
+# the driver comes alive: leans into turns, glances at racers alongside, cheers when passing, wobbles when hit
+var driver: Node3D = null
+var driver_pivot: Node3D = null
+var rig: RigDriver = null # a driver with a skeleton: hands on the wheel, real reactions
+var _glance := 0.0
+var _cheer := 0.0
+var _flinch := 0.0
+var _last_place := 0
+var _cheer_cd := 0.0
+var engine_part: Node3D = null
+var lift := 0.0
+var own_shield: MeshInstance3D = null
 var marker: MeshInstance3D = null
 
 static var _spark_tex: Texture2D
@@ -52,6 +68,20 @@ static func radial_texture(inner: Color, outer: Color, size := 64) -> Texture2D:
 	t.height = size
 	return t
 
+# a soft round puff: bright middle, long feathered edge (smoke and fire never show a hard circle)
+static func _soft_tex() -> Texture2D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.2, 0.5, 0.78, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0.08), Color(1, 1, 1, 0)])
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	t.width = 128
+	t.height = 128
+	return t
+
 static func _init_shared() -> void:
 	if _spark_tex != null: return
 	_spark_tex = radial_texture(Color(1, 1, 1, 1), Color(1, 1, 1, 0))
@@ -66,11 +96,12 @@ static func _init_shared() -> void:
 	_flame_mat.albedo_color.a = 0.85
 	_flame_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_shield_mat = StandardMaterial3D.new()
-	_shield_mat.albedo_color = Color(0.48, 0.91, 1.0, 0.12)
+	# a warm golden bubble, so it never looks like the saucer's clear glass dome
+	_shield_mat.albedo_color = Color(1.0, 0.85, 0.4, 0.12)
 	_shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_shield_mat.emission_enabled = true
-	_shield_mat.emission = Color("#3fc8ff")
-	_shield_mat.emission_energy_multiplier = 0.4
+	_shield_mat.emission = Color("#ffc84a")
+	_shield_mat.emission_energy_multiplier = 0.7
 	_shield_mat.rim_enabled = true
 	_shield_mat.rim = 1.0
 	_shield_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -99,18 +130,34 @@ static func _init_shared() -> void:
 	_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_smoke_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	_smoke_mat.vertex_color_use_as_albedo = true
-	_smoke_mat.albedo_texture = _spark_tex
+	_smoke_mat.albedo_texture = _soft_tex()
 
-func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> void:
+# look = the ride builder's picks: {engine, wheels, paint} (ids from Roster.ENGINES / WHEELS / PAINTS)
+func _init(character: Dictionary, vehicle: Dictionary, player_index := -1, look := {}) -> void:
 	_init_shared()
 	root.add_child(body)
 	var c: Dictionary = vehicle.model
 	var tint: Color = Color.WHITE.lerp(character.color, 0.6)
+	var finish := {roughness = 0.45, metallic = 0.15}
+	var paint := Roster.paint(look.get("paint", "classic"))
+	if paint.has("tint"):
+		tint = paint.tint
+		finish = {roughness = paint.get("roughness", 0.45), metallic = paint.get("metallic", 0.15)}
 	var vm := Models.model_node(vehicle.id, {length = c.get("length"), width = c.get("width"), yaw = c.yaw, tint = tint,
-		extra = {roughness = 0.45, metallic = 0.15}} if c.has("length") else {width = c.width, yaw = c.yaw, tint = tint, extra = {roughness = 0.45, metallic = 0.15}})
+		extra = finish} if c.has("length") else {width = c.width, yaw = c.yaw, tint = tint, extra = finish})
 	if vm != null:
 		body.add_child(vm)
 		if vehicle.id == "saucer": spin = vm.get_meta("mesh")
+	# the engine and wheels you picked, so every choice shows on the ride
+	var wh := RideParts.wheels_node(look.get("wheels", "standard"), vehicle.id)
+	body.add_child(wh.node)
+	wheel_spinners = wh.spinners
+	wheel_steerers = wh.steerers
+	lift = wh.lift
+	body.position.y = lift
+	engine_part = RideParts.engine_node(look.get("engine", "putt"), c.exhaust, vehicle.id)
+	body.add_child(engine_part)
+	if vm != null: body.move_child(wh.node, 0)
 	if c.has("dome"):
 		var r: float = c.dome.x
 		var y: float = c.dome.y
@@ -129,16 +176,25 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 		lid.position.y = y - 0.02
 		body.add_child(lid)
 		body.add_child(dome)
-	var driver := Models.model_node(character.id, {height = character.seated})
+	if RigDriver.available(character.id):
+		rig = RigDriver.new(character.id, vehicle.id, character.seated, RigDriver.CUT.get(character.id, 0.42))
+		driver = rig
+	else:
+		driver = Models.model_node(character.id, {height = character.seated})
 	if driver != null:
-		driver.position = c.seat
+		# a pivot at the seat, so the driver turns and leans from the hips
+		driver_pivot = Node3D.new()
+		driver_pivot.position = c.seat
 		if c.has("driver_scale"): driver.scale = Vector3.ONE * c.driver_scale
-		body.add_child(driver)
+		driver_pivot.add_child(driver)
+		body.add_child(driver_pivot)
 
 	# soft contact shadow under the racer (real shadows come from the sun)
 	var sh := Decal.new()
 	sh.texture_albedo = _shadow_tex
-	sh.size = Vector3(3.0, 2.0, 3.6)
+	sh.size = Vector3(3.0, 0.9, 3.6)
+	# the shadow lands on the road only: on the racer's own body it showed as a black blob on the back
+	sh.cull_mask = 0xFFFFF & ~(1 << RACER_LAYER)
 	sh.position.y = 0.0
 	sh.modulate = Color(1, 1, 1, 0.8)
 	sh.upper_fade = 0.5
@@ -176,7 +232,8 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 	flame.mesh = cone
 	flame.material_override = _flame_mat
 	flame.rotation.x = -PI / 2 # tip points backwards (-z)
-	flame.position = c.exhaust + Vector3(0, 0, -0.6)
+	var exhaust_at: Vector3 = engine_part.get_meta("nozzle", c.exhaust)
+	flame.position = exhaust_at + Vector3(0, 0, -0.6)
 	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flame.visible = false
 	body.add_child(flame)
@@ -184,7 +241,7 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 	flame_light.light_color = Color("#ffa040")
 	flame_light.light_energy = 2.5
 	flame_light.omni_range = 5.0
-	flame_light.position = c.exhaust + Vector3(0, 0.3, -0.8)
+	flame_light.position = exhaust_at + Vector3(0, 0.3, -0.8)
 	flame_light.visible = false
 	body.add_child(flame_light)
 
@@ -204,7 +261,9 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 	plume = _make_plume()
 	exhaust_smoke = _make_exhaust_smoke()
 
-	if Models.has("rocket"):
+	# (the strapped-on rocket model is no longer shown on boosts: from behind it read as a big black ball;
+	#  the flame now comes straight out of the engine you picked)
+	if false and Models.has("rocket"):
 		rocket = Node3D.new()
 		var rm := Models.model_node("rocket", {height = 1.8, floor = false})
 		rm.rotation.x = PI / 2 # nose forward
@@ -231,7 +290,25 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 		emblem.position.y = 1.5
 		shield.add_child(emblem)
 
+	_tag_racer_layer()
 	if player_index >= 0:
+		# everyone else sees your full bubble; from your own camera it is a faint shimmer so you can still see the road
+		for n in [shield] + shield.find_children("*", "VisualInstance3D", true, false):
+			(n as VisualInstance3D).layers = 1 << (TAG_LAYER_BASE + player_index)
+		own_shield = MeshInstance3D.new()
+		var osm := SphereMesh.new()
+		osm.radius = 2.0; osm.height = 4.0
+		own_shield.mesh = osm
+		var om := _shield_mat.duplicate() as StandardMaterial3D
+		om.albedo_color = Color(1.0, 0.85, 0.4, 0.03)
+		om.emission_energy_multiplier = 0.15
+		om.rim = 0.6
+		own_shield.material_override = om
+		own_shield.position.y = 0.9
+		own_shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		own_shield.layers = 1 << (OWN_LAYER_BASE + player_index)
+		own_shield.visible = false
+		root.add_child(own_shield)
 		tag = Label3D.new()
 		tag.text = "P%d" % (player_index + 1)
 		tag.font = load("res://fonts/LilitaOne-Regular.ttf")
@@ -239,13 +316,18 @@ func _init(character: Dictionary, vehicle: Dictionary, player_index := -1) -> vo
 		tag.outline_size = 18
 		tag.modulate = Color.WHITE
 		tag.outline_modulate = Roster.PLAYER_COLORS[player_index]
-		tag.pixel_size = 0.0075
+		# a fixed size on screen: readable far away, never a giant label when the racer is right in front of you
+		tag.pixel_size = 0.0011
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		tag.no_depth_test = true
-		tag.fixed_size = false
+		tag.fixed_size = true
 		tag.position.y = 2.9
 		tag.layers = 1 << (TAG_LAYER_BASE + player_index)
 		root.add_child(tag)
+
+func _tag_racer_layer() -> void:
+	for n in body.find_children("*", "VisualInstance3D", true, false):
+		if n is GeometryInstance3D: (n as VisualInstance3D).layers = 1 << RACER_LAYER
 
 var _see_through := 0.0
 var _trail: Node3D = null
@@ -289,8 +371,9 @@ func _fire_ramp() -> Gradient:
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.12, 0.45, 0.8, 1.0])
 	# linear HDR colors: the scene's filmic tone mapping would otherwise wash the fire out to pale yellow
-	g.colors = PackedColorArray([Color(3.0, 1.5, 0.35, 0.9), Color(2.6, 0.5, 0.02, 0.85), Color(1.4, 0.12, 0.0, 0.7),
-		Color(0.12, 0.03, 0.02, 0.45), Color(0.03, 0.02, 0.02, 0.0)])
+	# the fire cools into light, see-through smoke (a dark tail read as black balls on screen)
+	g.colors = PackedColorArray([Color(3.0, 1.5, 0.35, 0.9), Color(2.6, 0.6, 0.05, 0.8), Color(1.5, 0.3, 0.05, 0.5),
+		Color(0.55, 0.48, 0.46, 0.16), Color(0.5, 0.48, 0.5, 0.0)])
 	return g
 
 func _make_plume() -> CPUParticles3D:
@@ -347,7 +430,7 @@ func _make_exhaust_smoke() -> CPUParticles3D:
 	e.scale_amount_curve = sc
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.3, 0.5, 1.0])
-	g.colors = PackedColorArray([Color(0.3, 0.27, 0.28, 0.0), Color(0.3, 0.27, 0.28, 0.0), Color(0.28, 0.27, 0.3, 0.28), Color(0.25, 0.25, 0.3, 0.0)])
+	g.colors = PackedColorArray([Color(0.7, 0.68, 0.7, 0.0), Color(0.7, 0.68, 0.7, 0.0), Color(0.66, 0.65, 0.7, 0.14), Color(0.6, 0.6, 0.66, 0.0)])
 	e.color_ramp = g
 	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(e)
@@ -359,8 +442,8 @@ func _make_spray(at: Vector3) -> CPUParticles3D:
 	q.size = Vector2(0.14, 0.14)
 	q.material = _spray_mat
 	e.mesh = q
-	e.amount = 28
-	e.lifetime = 0.38
+	e.amount = 16
+	e.lifetime = 0.32
 	e.local_coords = false
 	e.emitting = false
 	e.position = at
@@ -384,8 +467,8 @@ func _make_smoke(at: Vector3) -> CPUParticles3D:
 	q.size = Vector2(0.9, 0.9)
 	q.material = _smoke_mat
 	e.mesh = q
-	e.amount = 18
-	e.lifetime = 0.9
+	e.amount = 10
+	e.lifetime = 0.8
 	e.local_coords = false
 	e.emitting = false
 	e.position = at
@@ -400,7 +483,7 @@ func _make_smoke(at: Vector3) -> CPUParticles3D:
 	sc.add_point(Vector2(0, 0.35)); sc.add_point(Vector2(1, 1.8))
 	e.scale_amount_curve = sc
 	var g := Gradient.new()
-	g.set_color(0, Color(0.93, 0.93, 0.96, 0.55))
+	g.set_color(0, Color(0.93, 0.93, 0.96, 0.3))
 	g.set_color(1, Color(0.85, 0.85, 0.9, 0.0))
 	e.color_ramp = g
 	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -442,7 +525,7 @@ func _drift_fx(k: Kart) -> void:
 		var e := spray[i]
 		e.emitting = on_road
 		if on_road:
-			e.color = Color(col.r * 2.2, col.g * 2.2, col.b * 2.2)
+			e.color = Color(col.r * 1.35, col.g * 1.35, col.b * 1.35) # strong, readable tier colors (more washed them out to white)
 			e.initial_velocity_max = 5.0 + tier * 2.0
 			e.scale_amount_max = 1.0 + tier * 0.35
 		smoke[i].emitting = on_road and not k.offroad
@@ -484,7 +567,60 @@ func set_shadows(on: bool) -> void:
 		if n is MeshInstance3D and n != flame and n != shield:
 			(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+func _animate_driver(k: Kart, dt: float, time: float) -> void:
+	if driver_pivot == null: return
+	# reactions
+	_cheer_cd = max(0.0, _cheer_cd - dt)
+	if _last_place != 0 and k.place < _last_place and not k.finished and _cheer_cd <= 0:
+		_cheer = 0.7
+		_cheer_cd = 5.0 # a cheer now and then reads; one every few seconds is noise
+	_last_place = k.place
+	if k.spin_time > 0.3 or k.stun_time > 0.3: _flinch = 0.5
+	_cheer = max(0.0, _cheer - dt)
+	_flinch = max(0.0, _flinch - dt)
+	# glance at whoever is right alongside (Kart.glance is set by the game each frame), otherwise look ahead.
+	# In a drift, look into the corner.
+	var want: float = k.glance
+	if k.drifting: want = k.drift_dir * -0.15
+	want = clampf(want, -0.3, 0.3) # small turns: big swivels looked odd on a seated model
+	_glance += (want - _glance) * min(1.0, 5.0 * dt)
+	var speed_f: float = clampf(abs(k.speed) / 25.0, 0.0, 1.0)
+	var r := Vector3.ZERO
+	r.y = _glance
+	# lean into the turn (into the slide in a drift), lean forward when boosting
+	r.z = k.steer_vis * 0.16 * speed_f
+	r.x = (-0.1 if k.boost_time > 0 else 0.0) + clampf(-k.vy * 0.03, -0.12, 0.12)
+	var pos := Vector3.ZERO
+	# engine shake and a bump when landing
+	pos.y = sin(time * 31.0 + k.x) * 0.012 * speed_f
+	if _cheer > 0:
+		# a little bounce and a wiggle: "got 'em!"
+		var c := _cheer / 0.7
+		pos.y += abs(sin(c * PI * 3)) * 0.05
+		r.z += sin(c * PI * 4) * 0.1
+	if _flinch > 0:
+		r.y += sin(_flinch * 40.0) * 0.12 * (_flinch / 0.5)
+		r.x += 0.15 * (_flinch / 0.5)
+	if not driver_pivot.has_meta("seat_y"): driver_pivot.set_meta("seat_y", driver_pivot.position.y)
+	if rig != null:
+		# the skeleton does the leaning, looking, steering and cheering; the whole body still bounces with
+		# hops, landings and cheers, and rocks back when hit
+		rig.pose(k, dt, time, _glance, _cheer, _flinch)
+		r.y = 0.0
+		r.z *= 0.5
+	driver_pivot.rotation = r
+	driver_pivot.position.y = float(driver_pivot.get_meta("seat_y")) + pos.y
+
+# a resting pose for the lobby showroom: no effects, wheels still
+func pose() -> void:
+	body.rotation = Vector3.ZERO
+	if rig != null: rig.pose({}, 0.0, 0.0)
+	for s in sparks: s.visible = false
+
 func sync(k: Kart, dt: float, time: float) -> void:
+	for w in wheel_spinners: (w as Node3D).rotation.x += k.speed * dt / 0.5
+	for w in wheel_steerers: (w as Node3D).rotation.y = -k.wheel_vis
+	_animate_driver(k, dt, time)
 	var st := k.stats
 	var bob: float = st.hover + sin(time * 3 + k.x) * 0.12 if st.hover > 0 else 0.0
 	root.position = Vector3(k.x, k.ground_y + k.y + bob, k.z)
@@ -502,15 +638,19 @@ func sync(k: Kart, dt: float, time: float) -> void:
 	body.rotation = br
 	var sq := min(1.0, k.squash_time / 0.3) if k.squash_time > 0 else 0.0
 	body.scale = Vector3(1 + 0.45 * sq, 1 - 0.7 * sq, 1 + 0.45 * sq)
+	# the hop: a quick stretch on takeoff, like a spring
+	if sq == 0.0 and k.hop_time < 0.12:
+		var hs: float = sin(k.hop_time / 0.12 * PI) * 0.1
+		body.scale = Vector3(1 - hs * 0.5, 1 + hs, 1 - hs * 0.5)
 	if spin != null: spin.rotation.y += dt * 4
 	var tier := k.drift_tier()
-	var show_sparks := k.drifting and k.y < 0.1
+	var show_sparks := k.drifting and k.y < 0.5
 	for s in sparks:
 		s.visible = show_sparks
 		if show_sparks:
 			var col: Color = Kart.DRIFT_TIERS[tier].color
-			s.modulate = Color(col.r * 2.5, col.g * 2.5, col.b * 2.5)
-			var sc := (0.7 + tier * 0.25 if tier > 0 else 0.35) * (0.7 + randf() * 0.6)
+			s.modulate = Color(col.r * 1.4, col.g * 1.4, col.b * 1.4)
+			var sc := (0.9 + tier * 0.3 if tier > 0 else 0.35) * (0.75 + randf() * 0.5)
 			s.scale = Vector3.ONE * sc
 	_drift_fx(k)
 	var boosting: bool = k.boost_time > 0
@@ -536,6 +676,7 @@ func sync(k: Kart, dt: float, time: float) -> void:
 		flame_light.omni_range = 5.0 + 2.0 * kick
 	if rocket != null: rocket.visible = boosting
 	shield.visible = k.shield_time > 0
+	if own_shield != null: own_shield.visible = shield.visible
 	if shield.visible:
 		_shield_mat.albedo_color.a = 0.1 + sin(time * 10) * 0.04
 		if emblem != null: emblem.rotation.y = time * 2.5

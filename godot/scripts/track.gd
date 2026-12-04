@@ -370,6 +370,14 @@ func _seg(a: int, b: int, x: float, z: float) -> Vector2:
 	var cz := az + dz * t
 	return Vector2(t, (x - cx) * (x - cx) + (z - cz) * (z - cz))
 
+# average signed bend of the road over the next stretch (rad per meter, + = bending right)
+func turn_ahead(index: int, from_m: float, meters: float) -> float:
+	var a := int(round(from_m / spacing))
+	var steps: int = max(1, int(round(meters / spacing)))
+	var sum := 0.0
+	for i in steps: sum += turn[ring(index + a + i)]
+	return sum / steps
+
 func curvature_ahead(index: int, meters: float) -> float:
 	var steps := int(round(meters / spacing))
 	var m := 0.0
