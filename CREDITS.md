@@ -125,3 +125,106 @@ FoxSynergy**, licensed [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 
 The Godot version reuses the sound files above (copied into `godot/audio/`). Its few extra sounds
 (`spark1-3.wav`, `wisp.wav`, `rescue.wav`, `rexsteps.wav`, `saucer-loop.wav`) were made in code for this game.
+
+## Racer voices (Godot)
+
+Each racer's reaction lines in `godot/audio/sfx/voice/` (`<racer>-<moment>.ogg`; moments: start, boost, item, pass, hit, drop, win, lose) were picked by Jordan from CC0 [Freesound](https://freesound.org) recordings, then trimmed, leveled and, for some racers, given a character effect (lowered cowboy voice, robot filter, alien warble, ghostly echo, deep monster voice, echoey hall, kid pitch). `batsy-*.ogg` are Batsy the rescue bat's squeaks.
+
+| File | Line | Freesound source | License |
+| --- | --- | --- | --- |
+| `cowboy-start.ogg` | Yee-haw! (vintage) | [yeehaw.mp3](https://freesound.org/people/chancellorbill/sounds/507024/) by chancellorbill | CC0 |
+| `cowboy-boost.ogg` | Whoa-ha! | [Surprised - WhoHoaha](https://freesound.org/people/Sadiquecat/sounds/801208/) by Sadiquecat | CC0 |
+| `cowboy-item.ogg` | Give it your best shot | [Best Shot.wav](https://freesound.org/people/PaulOrrDotCom/sounds/690307/) by PaulOrrDotCom | CC0 |
+| `cowboy-pass.ogg` | Too slow | [Cocky - Hmf too slow](https://freesound.org/people/Sadiquecat/sounds/801315/) by Sadiquecat | CC0 |
+| `cowboy-hit.ogg` | Ow! (2) | [Short Oww](https://freesound.org/people/qubodup/sounds/743351/) by qubodup | CC0 |
+| `cowboy-drop.ogg` | Are you kidding me? | [Annoyed - Are you kidding me](https://freesound.org/people/Sadiquecat/sounds/800990/) by Sadiquecat | CC0 |
+| `cowboy-win.ogg` | Yee-haws and whoops | [R15-63-Yee-Haws and Whooping.wav](https://freesound.org/people/craigsmith/sounds/479549/) by craigsmith | CC0 |
+| `cowboy-lose.ogg` | Why me? | [Sadness - Whyy mee](https://freesound.org/people/Sadiquecat/sounds/801363/) by Sadiquecat | CC0 |
+| `cowgirl-start.ogg` | Whee! | [funny whee yell.wav](https://freesound.org/people/Reitanna/sounds/242615/) by Reitanna | CC0 |
+| `cowgirl-boost.ogg` | Yes! Yes! | [triumphant yes x2.wav](https://freesound.org/people/Reitanna/sounds/343877/) by Reitanna | CC0 |
+| `cowgirl-item.ogg` | Ha-ha! | [Haha01.wav](https://freesound.org/people/melisandepope/sounds/572606/) by melisandepope | CC0 |
+| `cowgirl-pass.ogg` | Laugh, yes! | [laugh yes.wav](https://freesound.org/people/Reitanna/sounds/241552/) by Reitanna | CC0 |
+| `cowgirl-hit.ogg` | Gasp | [gasp HOH!.wav](https://freesound.org/people/Reitanna/sounds/242606/) by Reitanna | CC0 |
+| `cowgirl-drop.ogg` | Grunt and no | [no and grunts.wav](https://freesound.org/people/Reitanna/sounds/343870/) by Reitanna | CC0 |
+| `cowgirl-win.ogg` | Yay! | [funny yay.wav](https://freesound.org/people/Reitanna/sounds/323703/) by Reitanna | CC0 |
+| `cowgirl-lose.ogg` | Yeah... (flat) | [Yeah03.wav](https://freesound.org/people/melisandepope/sounds/572608/) by melisandepope | CC0 |
+| `robot-start.ogg` | Power-up whirr | [Power_Up](https://freesound.org/people/gulfstreamav/sounds/843330/) by gulfstreamav | CC0 |
+| `robot-boost.ogg` | Beeping rush | [Blip 5](https://freesound.org/people/deleted_user_2906614/sounds/262861/) by deleted_user_2906614 | CC0 |
+| `robot-item.ogg` | Power-up blip | [PowerUp.wav](https://freesound.org/people/kianda/sounds/328120/) by kianda | CC0 |
+| `robot-pass.ogg` | Beep-boop | [Beeping Robot or Machine](https://freesound.org/people/Jofae/sounds/363251/) by Jofae | CC0 |
+| `robot-hit.ogg` | Breaking clank | [Computer Breaking Sound](https://freesound.org/people/thehorriblejoke/sounds/505751/) by thehorriblejoke | CC0 |
+| `robot-drop.ogg` | Machine powers off | [MachinePowerOff.flac](https://freesound.org/people/Skylar1146/sounds/395378/) by Skylar1146 | CC0 |
+| `robot-win.ogg` | Victory + power-up | [Sadiquecat MKE600 - Happy - Victory](https://freesound.org/people/Sadiquecat/sounds/818152/) by Sadiquecat; [Power_Up](https://freesound.org/people/gulfstreamav/sounds/843330/) by gulfstreamav | CC0 |
+| `robot-lose.ogg` | Power down | [power-down-01.wav](https://freesound.org/people/newagesoup/sounds/348249/) by newagesoup | CC0 |
+| `alien-start.ogg` | Alien cackle | [Alien cackle](https://freesound.org/people/Breviceps/sounds/447921/) by Breviceps | CC0 |
+| `alien-boost.ogg` | Alien whirr | [alien.wav](https://freesound.org/people/Blackie666/sounds/68920/) by Blackie666 | CC0 |
+| `alien-item.ogg` | Alien chatter | [alien voice.wav](https://freesound.org/people/cubix/sounds/124385/) by cubix | CC0 |
+| `alien-pass.ogg` | Small creature laugh | [Laughter of a small creature](https://freesound.org/people/BloodPixelHero/sounds/576984/) by BloodPixelHero | CC0 |
+| `alien-hit.ogg` | Alien yelp | [Robot Chatter 01.wav](https://freesound.org/people/Glitchedtones/sounds/375964/) by Glitchedtones | CC0 |
+| `alien-drop.ogg` | Alien grumble | [Alien-Comment-001.wav](https://freesound.org/people/SANTIAM-SAM/sounds/512209/) by SANTIAM-SAM | CC0 |
+| `alien-win.ogg` | Warbly yay | [Joyful - YAY](https://freesound.org/people/Sadiquecat/sounds/801292/) by Sadiquecat | CC0 |
+| `alien-lose.ogg` | Alien grumble | [Alien-Comment-001.wav](https://freesound.org/people/SANTIAM-SAM/sounds/512209/) by SANTIAM-SAM | CC0 |
+| `ghost-start.ogg` | Ghostly woo-hoo | [Joyful - Wouhouh](https://freesound.org/people/Sadiquecat/sounds/801291/) by Sadiquecat | CC0 |
+| `ghost-boost.ogg` | Spectral breeze | [Spectral Ghost Whisper Breeze Whoosh](https://freesound.org/people/brktkrgll/sounds/856169/) by brktkrgll | CC0 |
+| `ghost-item.ogg` | Phantom swoop | [Phantom](https://freesound.org/people/Beast_Toil/sounds/249413/) by Beast_Toil | CC0 |
+| `ghost-pass.ogg` | Ghostly ha-ha | [Sadiquecat MKE600 - Sarcastic - Haha](https://freesound.org/people/Sadiquecat/sounds/818203/) by Sadiquecat | CC0 |
+| `ghost-hit.ogg` | Ghostly oof | [Hurt - Oof](https://freesound.org/people/Sadiquecat/sounds/800984/) by Sadiquecat | CC0 |
+| `ghost-drop.ogg` | Ghostly oh no | [Sadness - Ohh noo](https://freesound.org/people/Sadiquecat/sounds/801359/) by Sadiquecat | CC0 |
+| `ghost-win.ogg` | Cartoony ghost | [Cartoony Ghost](https://freesound.org/people/LaurenPonder/sounds/639426/) by LaurenPonder | CC0 |
+| `ghost-lose.ogg` | Ghost moan (long) | [Ghostly Moan.mp3](https://freesound.org/people/SnowFightStudios/sounds/643741/) by SnowFightStudios | CC0 |
+| `frankie-start.ogg` | Deep let's go | [Sadiquecat MKE600 - Movement - Lets go](https://freesound.org/people/Sadiquecat/sounds/818174/) by Sadiquecat | CC0 |
+| `frankie-boost.ogg` | Deep woo! | [Sadiquecat MKE600 - Happy - Whoooo](https://freesound.org/people/Sadiquecat/sounds/818154/) by Sadiquecat | CC0 |
+| `frankie-item.ogg` | Monster grunt | [Single Monster Grunt](https://freesound.org/people/surfaceknight68/sounds/432194/) by surfaceknight68 | CC0 |
+| `frankie-pass.ogg` | Chase grunts | [Monster Chase Grunts](https://freesound.org/people/surfaceknight68/sounds/432197/) by surfaceknight68 | CC0 |
+| `frankie-hit.ogg` | Deep ugh | [Sadiquecat MKE600 - Pain - Uruh 1](https://freesound.org/people/Sadiquecat/sounds/818200/) by Sadiquecat | CC0 |
+| `frankie-drop.ogg` | Deep no | [Sadiquecat MKE600 - No - Nooo](https://freesound.org/people/Sadiquecat/sounds/818184/) by Sadiquecat | CC0 |
+| `frankie-win.ogg` | Deep victory! | [Sadiquecat MKE600 - Happy - Victory](https://freesound.org/people/Sadiquecat/sounds/818152/) by Sadiquecat | CC0 |
+| `frankie-lose.ogg` | Defeated ogre groan | [Defeated_Ogre.wav](https://freesound.org/people/TomRonaldmusic/sounds/607201/) by TomRonaldmusic | CC0 |
+| `bride-start.ogg` | Echoey gasp | [gasp.wav](https://freesound.org/people/Reitanna/sounds/241563/) by Reitanna | CC0 |
+| `bride-boost.ogg` | Ooh! (echo) | [VOXWoo01.wav](https://freesound.org/people/melisandepope/sounds/572603/) by melisandepope | CC0 |
+| `bride-item.ogg` | Uh! (echo) | [grunt.wav](https://freesound.org/people/Reitanna/sounds/242623/) by Reitanna | CC0 |
+| `bride-pass.ogg` | Mischievous laugh | [Insane girl laughter](https://freesound.org/people/mvVoiceActing/sounds/368385/) by mvVoiceActing | CC0 |
+| `bride-hit.ogg` | Sharp gasp | [Exaggerated Surprised Gasp!](https://freesound.org/people/CuboRodante/sounds/812418/) by CuboRodante | CC0 |
+| `bride-drop.ogg` | Exasperated sigh | [Woman Exasperated Sigh, Breathe Out](https://freesound.org/people/monsterthing/sounds/663651/) by monsterthing | CC0 |
+| `bride-win.ogg` | Laughing with joy | [Girl laughing and gasping](https://freesound.org/people/rydra_wong/sounds/622008/) by rydra_wong | CC0 |
+| `bride-lose.ogg` | Oh no! (echo) | [laugh oh no.wav](https://freesound.org/people/Reitanna/sounds/241547/) by Reitanna | CC0 |
+| `angel-girl-start.ogg` | Yay! (bright) | [yay.wav](https://freesound.org/people/Reitanna/sounds/241487/) by Reitanna | CC0 |
+| `angel-girl-boost.ogg` | Giggle | [Young Female Child Laughing](https://freesound.org/people/kim.headlee/sounds/184616/) by kim.headlee | CC0 |
+| `angel-girl-item.ogg` | Ha-ha! | [Haha01.wav](https://freesound.org/people/melisandepope/sounds/572606/) by melisandepope | CC0 |
+| `angel-girl-pass.ogg` | Laugh, yes! | [laugh yes.wav](https://freesound.org/people/Reitanna/sounds/241552/) by Reitanna | CC0 |
+| `angel-girl-hit.ogg` | Ouch! | [ouch.wav](https://freesound.org/people/girlhurl/sounds/339162/) by girlhurl | CC0 |
+| `angel-girl-drop.ogg` | Aww (kid) | [kid-Aww, short-girl kid](https://freesound.org/people/Bluey1234/sounds/839993/) by Bluey1234 | CC0 |
+| `angel-girl-win.ogg` | Choir 'ahh' | [AHHHH](https://freesound.org/people/random_intruder/sounds/392172/) by random_intruder | CC0 |
+| `angel-girl-lose.ogg` | Sigh | [Woman Exasperated Sigh, Breathe Out](https://freesound.org/people/monsterthing/sounds/663651/) by monsterthing | CC0 |
+| `angel-boy-start.ogg` | Woo-hoo! (kid pitch) | [Joyful - Wouhouh](https://freesound.org/people/Sadiquecat/sounds/801291/) by Sadiquecat | CC0 |
+| `angel-boy-boost.ogg` | Harp swoosh | [harp glissando](https://freesound.org/people/PhonosUPF/sounds/490831/) by PhonosUPF | CC0 |
+| `angel-boy-item.ogg` | Laugh | [7 Yr Old Laughing (NO reverb)](https://freesound.org/people/thenudo/sounds/178419/) by thenudo | CC0 |
+| `angel-boy-pass.ogg` | Boy laugh | [Boy or Young Child Laughing](https://freesound.org/people/OBXJohn/sounds/365632/) by OBXJohn | CC0 |
+| `angel-boy-hit.ogg` | Ow! (kid pitch) | [Hurt - Ow](https://freesound.org/people/Sadiquecat/sounds/800985/) by Sadiquecat | CC0 |
+| `angel-boy-drop.ogg` | Oh no (kid pitch) | [Sadness - Ohh noo](https://freesound.org/people/Sadiquecat/sounds/801359/) by Sadiquecat | CC0 |
+| `angel-boy-win.ogg` | Choir 'ahh' | [AHHHH](https://freesound.org/people/random_intruder/sounds/392172/) by random_intruder | CC0 |
+| `angel-boy-lose.ogg` | Oh no (kid pitch) | [Sadness - Ohh noo](https://freesound.org/people/Sadiquecat/sounds/801359/) by Sadiquecat | CC0 |
+| `chicken-start.ogg` | Bawk! | [Bwack.mp3](https://freesound.org/people/Preacher13/sounds/673255/) by Preacher13 | CC0 |
+| `chicken-boost.ogg` | Buck-buck | [Chicken - Buck - 96kHz.wav](https://freesound.org/people/JarredGibb/sounds/233093/) by JarredGibb | CC0 |
+| `chicken-item.ogg` | Cluck | [Chicken - Buck - 96kHz.wav](https://freesound.org/people/JarredGibb/sounds/233093/) by JarredGibb | CC0 |
+| `chicken-pass.ogg` | Cheeky cluck-cluck | [Chicken imitation](https://freesound.org/people/esperar/sounds/170808/) by esperar | CC0 |
+| `chicken-hit.ogg` | Alarm squawk | [Chicken Single Alarm Call](https://freesound.org/people/Rudmer_Rotteveel/sounds/316920/) by Rudmer_Rotteveel | CC0 |
+| `chicken-drop.ogg` | Angry clucking | [Angry chicken imitation](https://freesound.org/people/esperar/sounds/170807/) by esperar | CC0 |
+| `chicken-win.ogg` | Rooster crow (barnyard) | [Rooster chicken calls_1.wav](https://freesound.org/people/AGFX/sounds/43381/) by AGFX | CC0 |
+| `chicken-lose.ogg` | Angry clucking | [Angry chicken imitation](https://freesound.org/people/esperar/sounds/170807/) by esperar | CC0 |
+| `banana-start.ogg` | Yo! | [Surfer dude - Yoo](https://freesound.org/people/Sadiquecat/sounds/818895/) by Sadiquecat | CC0 |
+| `banana-boost.ogg` | Alright, dude! | [Surfer dude - alright dude](https://freesound.org/people/Sadiquecat/sounds/818910/) by Sadiquecat | CC0 |
+| `banana-item.ogg` | You got the flow | [Surfer dude - You got the flow](https://freesound.org/people/Sadiquecat/sounds/818897/) by Sadiquecat | CC0 |
+| `banana-pass.ogg` | Chill, bro | [Surfer dude - Chill bro](https://freesound.org/people/Sadiquecat/sounds/818862/) by Sadiquecat | CC0 |
+| `banana-hit.ogg` | Eww! | [Surfer dude - eeww](https://freesound.org/people/Sadiquecat/sounds/818914/) by Sadiquecat | CC0 |
+| `banana-drop.ogg` | Not even getting close | [Surfer dude - Man im not even getting close to that 1](https://freesound.org/people/Sadiquecat/sounds/818875/) by Sadiquecat | CC0 |
+| `banana-win.ogg` | Respect | [Surfer dude - RESPECT](https://freesound.org/people/Sadiquecat/sounds/818885/) by Sadiquecat | CC0 |
+| `banana-lose.ogg` | Squish | [Splat/Squish 4](https://freesound.org/people/mrickey13/sounds/515621/) by mrickey13 | CC0 |
+| `batsy-start.ogg` | Squeak! | [Cartoon - Bat / Mouse Squeak](https://freesound.org/people/Breviceps/sounds/445958/) by Breviceps | CC0 |
+| `batsy-boost.ogg` | Wing flaps | [wings flapping.wav](https://freesound.org/people/tommy_mooney/sounds/386706/) by tommy_mooney | CC0 |
+| `batsy-item.ogg` | Game squeak | [Video Game Squeak](https://freesound.org/people/Breviceps/sounds/468442/) by Breviceps | CC0 |
+| `batsy-pass.ogg` | Tiny laugh | [Laughter of a small creature](https://freesound.org/people/BloodPixelHero/sounds/576984/) by BloodPixelHero | CC0 |
+| `batsy-hit.ogg` | Low squeak | [Cartoon - Bat / Mouse Squeak](https://freesound.org/people/Breviceps/sounds/445958/) by Breviceps | CC0 |
+| `batsy-drop.ogg` | Low squeak | [Cartoon - Bat / Mouse Squeak](https://freesound.org/people/Breviceps/sounds/445958/) by Breviceps | CC0 |
+| `batsy-win.ogg` | Tiny laugh | [Laughter of a small creature](https://freesound.org/people/BloodPixelHero/sounds/576984/) by BloodPixelHero | CC0 |
+| `batsy-lose.ogg` | Low squeak | [Cartoon - Bat / Mouse Squeak](https://freesound.org/people/Breviceps/sounds/445958/) by Breviceps | CC0 |

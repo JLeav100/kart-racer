@@ -35,6 +35,7 @@ var driver_pivot: Node3D = null
 var rig: RigDriver = null # a driver with a skeleton: hands on the wheel, real reactions
 var _glance := 0.0
 var _cheer := 0.0
+var voice_cue := "" # "pass" or "drop" when the driver cheers or slumps; the game plays the racer's line and clears it
 var _last_place := 0
 var engine_part: Node3D = null
 var lift := 0.0
@@ -617,9 +618,9 @@ func _animate_driver(k: Kart, dt: float, time: float) -> void:
 		if _pending_time >= 0.6:
 			if racing and _react_cd <= 0 and _whoa <= 0.3:
 				if k.place < _last_place:
-					_cheer = CHEER_LEN; _slump = 0.0; _big_cheer = k.place == 1
+					_cheer = CHEER_LEN; _slump = 0.0; _big_cheer = k.place == 1; voice_cue = "pass"
 				else:
-					_slump = SLUMP_LEN; _cheer = 0.0
+					_slump = SLUMP_LEN; _cheer = 0.0; voice_cue = "drop"
 				_react_cd = 6.0
 			_last_place = k.place
 	else:
