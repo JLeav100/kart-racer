@@ -1521,8 +1521,11 @@ func handle_events() -> void:
 			for e in k.events: k.model.react(e) # the driver reacts: arms up when hit, a throw, a shove back on boosts
 		if k.is_human:
 			for e in k.events:
+				sfx.extra_event(e, k) # item hits, the Rocket Boost blast, Bouncy Balloon squeaks
 				match e:
-					"boost": sfx.play("boost", k); input.rumble(k.device_id, 0.3, 0.7, 250)
+					"boost":
+						if not k.events.has("use:rocket"): sfx.play("boost", k)
+						input.rumble(k.device_id, 0.3, 0.7, 250)
 					"bonk": sfx.play("bonk", k); input.rumble(k.device_id, 0.8, 0.4, 150)
 					"bump": sfx.play("bump", k, 0.7); input.rumble(k.device_id, 0.5, 0.3, 100)
 					"land": sfx.play("land", k); input.rumble(k.device_id, 0.6, 0.3, 120)

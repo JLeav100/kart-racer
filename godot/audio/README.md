@@ -19,6 +19,14 @@ Your own kart has layers that follow the driving: engine on throttle / off throt
 drift skid, wind at speed and the boost roar. The three closest other racers are heard through your bus by distance,
 with a little Doppler as they pass. Computer racers' crashes and items are heard by players near them.
 
+Ride parts have their own sound (Jordan's picks, 2026-12-13):
+- Engines add a layer over the vehicle: Rocket `eng-rocket.ogg` (louder with speed), Zippy `eng-zippy.ogg`,
+  Drift Pipes `eng-drift.ogg` plus `drift-pop.ogg` backfires when you let off the gas. Putt-Putt adds nothing.
+- Wheels: Monster rolls on `roll-monster.ogg`, Slick squeals (`squeal.ogg`) when a drift starts, Bouncy squeaks
+  (`squeak-1..3.ogg`) on landings, bumps and while drifting.
+- Item hits: Dino Eggs `egg-smash.ogg`, Chicken Bomb `chicken-boom.ogg`. The Rocket Boost item plays `rocket.ogg`
+  instead of the drift-boost sound.
+
 ## Swapping a sound
 
 Put a CC0 (or family-made) `.ogg` in `audio/sfx/` with the same name, and add it to `/CREDITS.md`. Loops (engines,
