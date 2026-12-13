@@ -17,6 +17,7 @@ const DRIFT_TIERS = [
 const HIGH_SPEED_FADE := 0.58
 const CANDY_MAX := 10
 const CANDY_SPEED := 0.004 # top speed +0.4% per candy
+const GLIDE_G := 9.0 # falling with bat wings out (normal gravity is 22)
 const HOP_VY := 4.4 # hop takeoff speed (gravity is 22): about 0.4 s in the air, 0.44 m high
 const NO_INPUT = {steer = 0.0, gas = 0.0, brake = 0.0, drift = false, item = false}
 
@@ -101,6 +102,11 @@ var rival = null         # a computer rival chases this kart (the player it pick
 var draft_time := 0.0    # time spent in someone's slipstream
 var gas_since = null     # race time the gas went down during the countdown (rocket start)
 var candy := 0
+var glide := false       # bat wings out after the Big Leap: a slower fall and a little steering
+var glide_rings := 0     # air rings flown through on this glide (boost on landing)
+var steer_in := 0.0
+var glide_speed := 0.0
+var vis_xf := Transform3D.IDENTITY # how the kart is drawn (turned over in the upside-down gallery)
 var ai_drift := 0.0      # computer/helper drift bookkeeping
 var ai_drift_bad := 0.0
 var branch = null        # Track of the shortcut this kart is on (null = main road)
@@ -250,6 +256,7 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	var shielded := shield_time > 0 or bolt_time > 0
 	var slowed_by_grass := offroad and not boosting and not shielded
 	gas_in = ctl.gas
+	steer_in = ctl.steer
 
 	var top: float = top_speed()
 	if slowed_by_grass: top *= st.offroad
@@ -273,6 +280,8 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	if gas <= 0.05 and brake <= 0.05 and not boosting:
 		speed -= sign(speed) * min(abs(speed), 7 * dt)
 	if speed > top: speed = max(top, speed - (35.0 if slowed_by_grass else 16.0) * dt)
+	# gliding on bat wings: you keep the speed you launched with (it decides whether you clear the Big Leap)
+	if glide and y > 0.1: speed = glide_speed
 
 	# --- hop & drift ---
 	var grounded := y <= 0.0001
@@ -368,11 +377,12 @@ func follow_ground(main: Track, dt: float) -> void:
 	var g_lat: float = b_lat if branch != null else track_lateral
 	var g_idx: int = b_index if branch != null else track_index
 	var g := track.ground_at(g_dist, g_lat)
+	if branch == null and main.has_meta("lane_raise"): g += main.get_meta("lane_raise").call(g_dist, g_lat) # the hall's staircase
 	var hole := not is_finite(g)
 	if hole: g = track.center_y(g_dist)
 	var gv := (g - ground_y) / dt if ground_ok else 0.0
 	var ab := ground_y + y + vy * dt
-	vy -= 22 * dt
+	vy -= (GLIDE_G if glide and vy < 0 else 22.0) * dt
 	ground_y = g; ground_ok = true
 	y = ab - g
 	if not hole and y <= 0.05 and y > -2.5 and vy <= gv + 0.5:
@@ -381,6 +391,10 @@ func follow_ground(main: Track, dt: float) -> void:
 		y = 0
 		vy = clampf(gv, -15, 15)
 		air_time = 0
+		if glide:
+			glide = false
+			if glide_rings > 0: give_boost(0.5 + 0.4 * glide_rings)
+			glide_rings = 0
 	else:
 		air_time += dt
 	var i := track.ring(g_idx)
@@ -424,6 +438,10 @@ func collide_with_track(track: Track) -> void:
 		plat = sgn * lim
 	track_lateral = plat
 	offroad = not track.gap[track.ring(p.index)] and abs(plat) > track.half_width_at(p.index) + track.curb_width * 0.6
+	if offroad and track.has_meta("paved"):
+		# floored places beside the road (the secret passage behind the gallery's bookcases)
+		for pz in track.get_meta("paved"):
+			if track.in_range(track_dist, pz.from, pz.to) and plat >= pz.lo and plat <= pz.hi: offroad = false
 
 	var dd: float = p.dist - track_dist
 	if dd > track.length / 2: dd -= track.length
@@ -445,6 +463,20 @@ func _wall_bounce(nx: float, nz: float) -> void:
 			speed *= 0.85
 			events.append("bonk")
 
+# A wall along the road at a set sideways offset (the secret bookcases, the staircase banister): put the kart
+# back at `to` and bounce off it like off the road's own walls. sgn = which side the wall is on (-1 left, +1 right).
+func push_off_line(track: Track, d: float, to: float, sgn: float) -> void:
+	var p := track.point_at(d, to)
+	x = p.x; z = p.z
+	track_lateral = to
+	var i := track.idx(d)
+	var nx: float = -track.tz[i] * sgn
+	var nz: float = track.tx[i] * sgn
+	_wall_bounce(nx, nz)
+	var along := atan2(track.tx[i], track.tz[i])
+	var dh := wrapf(along - heading, -PI, PI)
+	if abs(dh) < PI / 2: heading += dh * 0.15
+
 # On a shortcut branch: the branch's own fences and mud, and progress counted along the main road.
 var branch_info: Dictionary = {} # {from, to, open_side_until, open_side_after} from the shortcut
 func _collide_branch(main: Track) -> void:
@@ -455,7 +487,10 @@ func _collide_branch(main: Track) -> void:
 	var lim: float = br.wall_offset_at(p.index) - stats.radius
 	# in the Y-junctions the side facing the main road is open
 	var open_side: bool = plat > 0 and (p.dist < branch_info.get("open_until", 0.0) or p.dist > br.length - branch_info.get("open_last", 0.0))
-	if abs(plat) > lim and not open_side:
+	# the plank trail over the bog has no rails: drive off it and you fall in (see TrackExtras.step)
+	var bridge = branch_info.get("bridge", null)
+	var on_planks: bool = bridge != null and p.dist > bridge[0] and p.dist < bridge[1]
+	if abs(plat) > lim and not open_side and not on_planks:
 		var sgn := signf(plat)
 		var ov: float = abs(plat) - lim
 		var nx: float = -p.tz * sgn

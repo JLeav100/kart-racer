@@ -116,10 +116,27 @@ static func dodge_oil(k: Kart, track: Track, lateral: float, always: bool) -> fl
 			lateral = clampf(s.lat + side * 3.4, -h, h)
 	return lateral
 
+# Steer around set-piece obstacles that move across the road (the attic's sliding trunks). Each registers
+# {d, lat, r} in the track's "movers" meta every frame.
+static func dodge_movers(k: Kart, track: Track, lateral: float, always: bool) -> float:
+	if not track.has_meta("movers"): return lateral
+	var L := track.length
+	for m in track.get_meta("movers"):
+		if not always and ((int(m.d) + int(floor(k.ai_phase * 10))) % 10) >= 7: continue
+		var d := fposmod(m.d - k.track_dist, L)
+		if d < 1 or d > 14 + max(0.0, k.speed) * 0.9: continue
+		if abs(lateral - m.lat) < m.r + 2.2:
+			var h := track.half_width_at(track.idx(m.d)) - 1.5
+			var side := 1.0 if lateral >= m.lat else -1.0
+			if abs(m.lat + side * (m.r + 2.4)) > h: side = -side
+			lateral = clampf(m.lat + side * (m.r + 2.4), -h, h)
+	return lateral
+
 static func cpu_control(k: Kart, track: Track, time: float, dt := 1.0 / 120.0) -> Dictionary:
 	var sk: Dictionary = k.skill if not k.skill.is_empty() else SKILLS.pup
 	var look := look_ahead(k, track, 7, 0.45)
 	var want := dodge_oil(k, track, k.ai_lane + sin(time * 0.35 + k.ai_phase) * sk.line, sk.items >= 1)
+	want = dodge_movers(k, track, want, sk.items >= 2)
 	var lane := lane_limit(track, k, want, look)
 	var steer := steer_toward(k, track, lane, look)
 	var drift := false
@@ -140,6 +157,7 @@ static func assist_control(k: Kart, track: Track, raw: Dictionary) -> Dictionary
 	var h := track.half_width_at(k.track_index + int(round(look)))
 	var target := clampf(k.track_lateral + raw.steer * 6, -h * 0.7, h * 0.7)
 	target = dodge_oil(k, track, target, true)
+	target = dodge_movers(k, track, target, true)
 	target = lane_limit(track, k, target, look)
 	var steer := steer_toward(k, track, target, look)
 	# auto-drift: hold a bumper and the helper drifts through the corners for you

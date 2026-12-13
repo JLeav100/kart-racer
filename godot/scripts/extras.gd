@@ -6,27 +6,35 @@ extends RefCounted
 
 const DATA = {
 	"creakwood-manor": {
-		# Mausoleum Run: splits off the inside (left) of Wisp Bog at d 1290 and rejoins at d 1500.
-		# 164 m against 210 m on the main road: about 1.5 s faster if the door is open and you stay on the planks.
+		# Mausoleum Run: splits off the inside (left) of Wisp Bog at d 1290 and rejoins at d 1619.
+		# 164 m against 329 m on the main road's wide bog loop: about 3 to 4 s faster if the door is open and you
+		# stay on the narrow planks.
 		shortcut = {
-			name = "Mausoleum Run", from = 1290.0, to = 1500.0, side = -1.0,
+			name = "Mausoleum Run", from = 1290.0, to = 1619.0, side = -1.0,
 			points = [[-40.1, -116.6], [-51.4, -120.7], [-85.0, -128.0], [-125.0, -120.0], [-152.0, -102.0], [-176.7, -82.2], [-174.3, -70.4]],
 			width = 7.0, shoulder = 1.6,
-			door_at = 42.0, tunnel = [44.0, 84.0], bridge = [84.0, 140.0],
+			door_at = 42.0, tunnel = [44.0, 84.0], bridge = [86.0, 148.0],
+			# the plank trail over the bog: narrow, no rails; slip off and you splash into the water and Batsy carries
+			# you back to the start of the graveyard turn-off (about 5 s lost). Two boost planks make it worth the risk.
+			plank_half = 2.6, splash_back = 1286.0, pads = [106.0, 128.0],
 			open_until = 55.0, open_last = 45.0, # Y-junctions: the side facing the main road is open
 			door_cycle = 4.0, door_open = 2.6, door_closing = 0.4, # then closed for the rest of the cycle
 		},
-		wallGaps = [{from = 1294.0, to = 1336.0, side = -1.0}, {from = 1460.0, to = 1498.0, side = -1.0}],
+		high_road = true, # the drivable staircase in the Entrance Hall (high_road.gd)
+		secret = true, # the secret bookcase door in the Peekaboo Gallery (secret_passage.gd)
+		wallGaps = [{from = 1294.0, to = 1336.0, side = -1.0}, {from = 1577.0, to = 1617.0, side = -1.0}],
 		# candy lines: {at, lateral, n, gap} on the main road, or {branch = true, at = branch meters}
 		candy = [
 			{at = 182.0, lateral = 0.0, n = 5, gap = 3.5},
 			{at = 362.0, lateral = -4.0, n = 5, gap = 3.5},
-			{at = 452.0, lateral = 3.0, n = 4, gap = 3.5},
+			{at = 416.0, lateral = 3.0, n = 4, gap = 3.5},
 			{at = 604.0, lateral = -5.0, n = 5, gap = 3.5},
 			{at = 938.0, lateral = 4.0, n = 4, gap = 3.5},
 			{at = 1236.0, lateral = -4.5, n = 6, gap = 3.6},
-			{at = 1560.0, lateral = 5.0, n = 4, gap = 3.5},
+			{at = 1677.0, lateral = 5.0, n = 4, gap = 3.5},
 			{branch = true, at = 96.0, lateral = 0.0, n = 7, gap = 4.5},
+			{at = 472.0, lateral = -10.0, n = 6, gap = 2.6, secret = true},
+			{at = 362.0, lateral = 0.0, n = 8, gap = 4.0, stairs = true}, # up the staircase and along the landing # inside the secret passage
 		],
 	},
 }
@@ -44,6 +52,8 @@ var candies: Array = [] # {x, y, z, respawn}
 var candy_mm: Array = [] # MultiMeshInstance3D parts
 var told := {}
 var crypt_flames: Array = []
+var secret: SecretPassage = null
+var high_road: HighRoad = null
 
 # Add the extras' zones to the track definition before the track is built.
 static func prepare(def: Dictionary) -> void:
@@ -51,6 +61,8 @@ static func prepare(def: Dictionary) -> void:
 	if d == null: return
 	var gaps: Array = def.get("wallGaps", []).duplicate()
 	gaps.append_array(d.get("wallGaps", []))
+	if d.get("secret", false): gaps.append(SecretPassage.wall_gap())
+	if d.get("high_road", false): gaps.append(HighRoad.wall_gap())
 	def.wallGaps = gaps
 
 func _init(t: Track, r: Node3D, main_builder: TrackBuilder) -> void:
@@ -58,6 +70,8 @@ func _init(t: Track, r: Node3D, main_builder: TrackBuilder) -> void:
 	root = r
 	data = DATA.get(t.def.id, {})
 	if data.has("shortcut"): _build_shortcut(main_builder)
+	if data.get("secret", false): secret = SecretPassage.new(t, r, main_builder)
+	if data.get("high_road", false): high_road = HighRoad.new(t, r, main_builder)
 	_build_candy()
 
 # ======================================================================
@@ -89,6 +103,19 @@ func _build_shortcut(main_builder: TrackBuilder) -> void:
 		var a := br.ring(i - 1)
 		var b := br.ring(i + 1)
 		br.slope[i] = (br.py[b] - br.py[a]) / (2.0 * br.spacing)
+	# the plank trail: narrow, and no shoulder (off the planks is water)
+	var ph: float = s.get("plank_half", 0.0)
+	if ph > 0.0:
+		for i in br.count:
+			var d := i * br.spacing
+			var e := Track.smooth(clampf(min(d - s.bridge[0] + 6.0, s.bridge[1] + 6.0 - d) / 6.0, 0.0, 1.0))
+			if e <= 0.0: continue
+			br.hw[i] = lerpf(br.hw[i], ph, e)
+			br.wo[i] = lerpf(br.wo[i], ph, e)
+			br.wo_l[i] = br.wo[i]
+			br.py[i] += 0.45 * e # a raised boardwalk
+	for i in br.count:
+		br.slope[i] = (br.py[br.ring(i + 1)] - br.py[br.ring(i - 1)]) / (2.0 * br.spacing)
 	# where the main road's left wall is missing, its limit reaches out to the far fence of the branch
 	for i in track.count:
 		var d := i * track.spacing
@@ -169,11 +196,18 @@ func _draw_branch(b: TrackBuilder, br: Track, cs: PackedFloat32Array, s: Diction
 	# curbs and mud on the left all the way; on the right only away from the junctions
 	var ou := int(s.open_until / br.spacing)
 	var ol := n - 1 - int(s.open_last / br.spacing)
-	b.strip(accs, "curb", curb_m, first, last, func(i): return -br.hw[i] - br.curb_width, func(i): return -br.hw[i], cy, cy, 3.0)
-	b.strip(accs, "flat", flat, first, last, func(i): return -br.wo[i], func(i): return -br.hw[i] - br.curb_width, sy, sy, 10.0, false, "up", Color("#3a2c1c"))
-	if ol > ou:
-		b.strip(accs, "curb", curb_m, ou, ol, func(i): return br.hw[i], func(i): return br.hw[i] + br.curb_width, cy, cy, 3.0)
-		b.strip(accs, "flat", flat, ou, ol, func(i): return br.hw[i] + br.curb_width, func(i): return br.wo[i], sy, sy, 10.0, false, "up", Color("#3a2c1c"))
+	# (none of this on the plank trail: it is open water on both sides)
+	var pb0 := b0 - 2 if s.has("plank_half") else b1
+	var pb1 := b1 + 2 if s.has("plank_half") else b1
+	for seg in [[first, pb0], [pb1, last]]:
+		if seg[1] <= seg[0]: continue
+		b.strip(accs, "curb", curb_m, seg[0], seg[1], func(i): return -br.hw[i] - br.curb_width, func(i): return -br.hw[i], cy, cy, 3.0)
+		b.strip(accs, "flat", flat, seg[0], seg[1], func(i): return -br.wo[i], func(i): return -br.hw[i] - br.curb_width, sy, sy, 10.0, false, "up", Color("#3a2c1c"))
+		var r0: int = max(ou, seg[0])
+		var r1: int = min(ol, seg[1])
+		if r1 > r0:
+			b.strip(accs, "curb", curb_m, r0, r1, func(i): return br.hw[i], func(i): return br.hw[i] + br.curb_width, cy, cy, 3.0)
+			b.strip(accs, "flat", flat, r0, r1, func(i): return br.hw[i] + br.curb_width, func(i): return br.wo[i], sy, sy, 10.0, false, "up", Color("#3a2c1c"))
 	# fences (crypt walls inside the tunnel)
 	var t0 := int(s.tunnel[0] / br.spacing)
 	var t1 := int(s.tunnel[1] / br.spacing)
@@ -184,11 +218,19 @@ func _draw_branch(b: TrackBuilder, br: Track, cs: PackedFloat32Array, s: Diction
 	var right := func(i): return br.wo[i]
 	b.strip(accs, "stone", stone_m, first, t0, left, left, bottom, low, 4.0, true, "side")
 	b.strip(accs, "crypt", crypt_m, t0, t1, left, left, bottom, high, 4.0, true, "side")
-	b.strip(accs, "stone", stone_m, t1, last, left, left, bottom, low, 4.0, true, "side")
+	for seg in [[t1, pb0], [pb1, last]]:
+		if seg[1] > seg[0]: b.strip(accs, "stone", stone_m, seg[0], seg[1], left, left, bottom, low, 4.0, true, "side")
 	if ol > ou:
 		b.strip(accs, "stone", stone_m, ou, t0, right, right, bottom, low, 4.0, true, "side")
 		b.strip(accs, "crypt", crypt_m, t0, t1, right, right, bottom, high, 4.0, true, "side")
-		b.strip(accs, "stone", stone_m, t1, ol, right, right, bottom, low, 4.0, true, "side")
+		for seg in [[t1, pb0], [pb1, ol]]:
+			if seg[1] > seg[0]: b.strip(accs, "stone", stone_m, seg[0], seg[1], right, right, bottom, low, 4.0, true, "side")
+	if s.has("plank_half"):
+		# the planks' thick edges, so the trail reads as a raised boardwalk over the water
+		var plank_side := b.textured(Tex.wall({wallA = "#4a3018", wallB = "#5a3a20"}), 0.9)
+		var deck_low := func(_i, _lat): return 0.0
+		b.strip(accs, "pside", plank_side, b0 - 2, b1 + 2, func(i): return -br.hw[i], func(i): return -br.hw[i], deck_low, ry, 4.0, true, "side")
+		b.strip(accs, "pside", plank_side, b0 - 2, b1 + 2, func(i): return br.hw[i], func(i): return br.hw[i], deck_low, ry, 4.0, true, "side")
 	var roof_y := func(i, lat): return b.y_at(i, lat) + 8.0
 	b.strip(accs, "flat", flat, t0, t1, func(i): return -br.wo[i] - 0.3, func(i): return br.wo[i] + 0.3, roof_y, roof_y, 10.0, false, "up", Color("#1c1a24"), true)
 	var mesh := ArrayMesh.new()
@@ -197,6 +239,7 @@ func _draw_branch(b: TrackBuilder, br: Track, cs: PackedFloat32Array, s: Diction
 	mi.mesh = mesh
 	root.add_child(mi)
 	if OS.get_environment("NO_CRYPT_DECOR") == "": _decorate_crypt(br, s)
+	if s.has("plank_half"): _build_bog(b, br, s)
 	_build_facade(br, s)
 
 # The crypt and the way in: a flagstone tunnel with torches, coffins in wall niches and cobwebs; outside, lantern
@@ -409,7 +452,7 @@ func _build_facade(br: Track, s: Dictionary) -> void:
 
 func info() -> Dictionary:
 	var s: Dictionary = sc.def
-	return {from = s.from, to = s.to, open_until = s.open_until, open_last = s.open_last, map = sc.map}
+	return {from = s.from, to = s.to, open_until = s.open_until, open_last = s.open_last, map = sc.map, bridge = s.bridge}
 
 # Door state from race time: open 2.6 s, closing 0.4 s, shut 1 s. Returns 1 (open) .. 0 (shut).
 func door_open_at(t: float) -> float:
@@ -425,6 +468,7 @@ func door_open_at(t: float) -> float:
 func reset() -> void:
 	sealed = true
 	told = {}
+	if secret != null: secret.reset()
 	for c in candies: c.respawn = 0.0
 	_update_candy_meshes()
 
@@ -436,27 +480,55 @@ func step(dt: float, race) -> void:
 	# lap changes
 	if sc != null and sealed and lead_lap >= 2:
 		sealed = false
+	track.flip_on = (lead_lap >= laps and laps > 1) or OS.get_environment("FLIP_ON") != "" # (test hook)
 	if lead_lap >= laps and not told.has("midnight"):
 		told.midnight = true
 		race.fx.hazard_speed = 1.35
 	_step_candy(dt, race)
+	if secret != null: secret.step(race)
+	if high_road != null: high_road.step(race)
 	if sc == null: return
 	var br: Track = sc.track
 	var s: Dictionary = sc.def
 	var open := door_open_at(race.race_time)
+	if OS.get_cmdline_user_args().has("--leaplog"):
+		for k in race.karts:
+			var pd: float = k.get_meta("logd", -1.0)
+			if pd >= 0 and pd < 1270.0 and k.track_dist >= 1270.0 and k.track_dist < 1300.0: k.set_meta("t1270", race.race_time); k.set_meta("took", false)
+			if k.branch != null: k.set_meta("took", true)
+			if pd >= 0 and pd < 1640.0 and k.track_dist >= 1640.0 and k.track_dist < 1680.0 and k.has_meta("t1270"):
+				print("SEG %s %s %.2f" % [k.name, "SHORT" if k.get_meta("took") else "main", race.race_time - k.get_meta("t1270")])
+			k.set_meta("logd", k.track_dist)
 	for k in race.karts:
 		if race.fx.is_carried(k): continue
 		if k.branch == null:
 			# leave the main road onto the branch: past the main road's edge and on the branch's road
 			if not track.in_range(k.track_dist, s.from - 5, s.from + 70) and not track.in_range(k.track_dist, s.to - 60, s.to + 2): continue
 			if k.track_lateral * s.side < track.def.width / 2.0 + track.curb_width * 0.5: continue
+			# helper riders never wander into the shortcut while the door is chained shut (lap 1): they'd be stuck
+			if sealed and k.is_human and (k.assist or OS.get_cmdline_user_args().has("--assistbots")) and track.in_range(k.track_dist, s.from - 5, s.from + 70):
+				k.track_lateral = s.side * (track.def.width / 2.0 + track.curb_width * 0.5 - 0.05)
+				var pk := track.point_at(k.track_dist, k.track_lateral)
+				k.x = pk.x; k.z = pk.z
+				continue
 			var bp := br.project(k.x, k.z)
 			if abs(bp.lateral) > br.half_width_at(bp.index) + 0.5 or bp.dist > br.length - 3: continue
 			k.branch = br
 			k.branch_info = info()
 			k.b_index = bp.index; k.b_dist = bp.dist; k.b_lat = bp.lateral
 			k.events.append("shortcut")
+			if OS.get_cmdline_user_args().has("--leaplog"): print("ENTER %s human=%s lap=%d" % [k.name, k.is_human, k.lap])
 		else:
+			# the plank trail: off the edge is the bog
+			if s.has("plank_half") and k.y < 0.4 and k.b_dist > s.bridge[0] and k.b_dist < s.bridge[1] \
+					and abs(k.b_lat) > br.half_width_at(k.b_index) + 0.35:
+				k.events.append("splash")
+				if OS.get_cmdline_user_args().has("--leaplog"): print("SPLASH %s bd=%.1f lat=%.2f hw=%.2f sp=%.1f human=%s" % [k.name, k.b_dist, k.b_lat, br.half_width_at(k.b_index), k.speed, k.is_human])
+				_splash(k.world_pos())
+				race.fx.start_carry(k, s.splash_back)
+				continue
+			for pd in s.get("pads", []):
+				if abs(k.b_dist - pd) < 2.5 and abs(k.b_lat) < 2.2 and k.boost_time < 0.6: k.give_boost(1.0)
 			# back onto the main road: in a junction and inside the main road, or off the end of the branch
 			var junction: bool = k.b_dist < s.open_until or k.b_dist > br.length - s.open_last
 			var mp := track.project(k.x, k.z, track.idx(k.track_dist))
@@ -489,9 +561,10 @@ func ai_control(k: Kart, race_time: float):
 	var s: Dictionary = sc.def
 	if k.branch != null:
 		var look: float = 5 + max(0.0, k.speed) * 0.3
-		var tgt := br.point_at(k.b_dist + look, 0)
+		# aim a little past the middle on the far side of any drift, so the planks' center line holds
+		var tgt := br.point_at(k.b_dist + look, clampf(-k.b_lat * 0.8, -2.0, 2.0))
 		var desired := atan2(tgt.x - k.x, tgt.z - k.z)
-		var steer := clampf(-wrapf(desired - k.heading, -PI, PI) * 2.4, -1, 1)
+		var steer := clampf(-wrapf(desired - k.heading, -PI, PI) * 6.0, -1, 1)
 		var c := br.curvature_ahead(k.b_index, 10 + max(0.0, k.speed) * 0.8)
 		var safe: float = AI.normal_corner_speed(k.stats, c) if c > 1e-4 else 1e9
 		# wait for the door if it will be shut when we get there
@@ -522,6 +595,27 @@ func ai_control(k: Kart, race_time: float):
 	var steer := clampf(-wrapf(desired - k.heading, -PI, PI) * 2.4, -1, 1)
 	return {steer = steer, gas = 1.0, brake = 0.0, drift = false, item = false}
 
+# Helper (driving assist) riders: the helper keeps them on the main road, so it takes the shortcut only when
+# the player asks for it by pushing the stick toward the fork as it comes up. Then it steers them in, and once on
+# the branch ai_control drives the plank trail for them. Returns null when the helper should drive as usual.
+func helper_control(k: Kart, raw: Dictionary):
+	if sc == null or k.branch != null or sealed: return null
+	var br: Track = sc.track
+	var s: Dictionary = sc.def
+	if not track.in_range(k.track_dist, s.from - 45, s.from + 45): return null
+	var key := "helper_sc%d" % k.lap
+	if raw.steer * s.side > 0.45 and track.in_range(k.track_dist, s.from - 45, s.from + 30): k.set_meta(key, true)
+	if not k.get_meta(key, false): return null
+	if raw.steer * s.side < -0.45: k.set_meta(key, false); return null # changed their mind
+	if not track.in_range(k.track_dist, s.from - 8, s.from + 45): return null
+	var bp := br.project(k.x, k.z)
+	var look: float = 8 + max(0.0, k.speed) * 0.35
+	var tgt := br.point_at(clampf(bp.dist + look, 6, 60), 0)
+	var desired := atan2(tgt.x - k.x, tgt.z - k.z)
+	var steer := clampf(-wrapf(desired - k.heading, -PI, PI) * 2.4, -1, 1)
+	var gas := 1.0 if raw.brake < 0.1 else 0.0
+	return {steer = steer, gas = gas, brake = raw.brake, drift = false, item = raw.item}
+
 # ======================================================================
 # Candy
 # ======================================================================
@@ -533,6 +627,11 @@ func _build_candy() -> void:
 			if line.get("branch", false):
 				if sc == null: continue
 				p = sc.track.point_at(d, line.lateral)
+			elif line.get("stairs", false):
+				p = track.point_at(d, -(track.wo[track.idx(d)] + HighRoad.WIDE / 2))
+				p.y = track.center_y(d) + HighRoad.raise_at(d)
+			elif line.get("secret", false):
+				p = track.point_at(d, -(track.wo[track.idx(d)] + SecretPassage.WIDE / 2))
 			else:
 				p = track.point_at(d, line.lateral)
 			candies.append({x = p.x, y = p.y, z = p.z, respawn = 0.0, ph = randf() * TAU})
@@ -589,6 +688,7 @@ func _step_candy(dt: float, race) -> void:
 				break
 
 func animate(dt: float, time: float, race_time: float) -> void:
+	if secret != null: secret.animate(dt, time, race_time)
 	_candy_time = time
 	if not candy_mm.is_empty(): _update_candy_meshes()
 	ManorDecor.flicker(crypt_flames, time)
@@ -600,3 +700,87 @@ func animate(dt: float, time: float, race_time: float) -> void:
 	door_lamp.light_color = col
 	(door_lamp_mesh.material_override as StandardMaterial3D).emission = col
 	(door_lamp_mesh.material_override as StandardMaterial3D).albedo_color = col
+
+# A splash of bog water where a kart slipped off the plank trail.
+var _splash_fx: CPUParticles3D = null
+func _splash(at: Vector3) -> void:
+	if _splash_fx == null:
+		_splash_fx = CPUParticles3D.new()
+		_splash_fx.one_shot = true
+		_splash_fx.emitting = false
+		_splash_fx.amount = 60
+		_splash_fx.lifetime = 0.9
+		_splash_fx.explosiveness = 0.95
+		_splash_fx.direction = Vector3.UP
+		_splash_fx.spread = 35.0
+		_splash_fx.initial_velocity_min = 5.0
+		_splash_fx.initial_velocity_max = 10.0
+		_splash_fx.gravity = Vector3(0, -18, 0)
+		_splash_fx.scale_amount_min = 0.25
+		_splash_fx.scale_amount_max = 0.6
+		var q := SphereMesh.new()
+		q.radius = 0.5; q.height = 1.0; q.radial_segments = 6; q.rings = 3
+		_splash_fx.mesh = q
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.55, 0.85, 0.8, 0.8)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.emission_enabled = true
+		m.emission = Color(0.2, 0.5, 0.45)
+		_splash_fx.material_override = m
+		root.add_child(_splash_fx)
+	_splash_fx.position = at
+	_splash_fx.restart()
+
+# Bog water around the plank trail (sunk below the planks), mooring posts with green lanterns, and the boost planks.
+func _build_bog(b: TrackBuilder, br: Track, s: Dictionary) -> void:
+	var water_m := StandardMaterial3D.new()
+	water_m.albedo_color = Color("#1a4a46")
+	water_m.metallic = 0.3
+	water_m.roughness = 0.05
+	water_m.emission_enabled = true
+	water_m.emission = Color("#0a2a28")
+	# one flat ribbon of water, wider than the trail, following it
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	var d0: float = s.bridge[0] - 4.0
+	var d1: float = s.bridge[1] + 4.0
+	var prev_l = null
+	var prev_r = null
+	var dd := d0
+	while dd <= d1 + 0.01:
+		var l := br.point_at(dd, -14.0)
+		var r := br.point_at(dd, 14.0)
+		var wy := 0.07
+		var vl := Vector3(l.x, wy, l.z)
+		var vr := Vector3(r.x, wy, r.z)
+		if prev_l != null:
+			for v in [prev_l, prev_r, vl, prev_r, vr, vl]: st.add_vertex(v)
+		prev_l = vl; prev_r = vr
+		dd += 2.0
+	var water := MeshInstance3D.new()
+	water.mesh = st.commit()
+	water.material_override = water_m
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(water)
+	# posts along both edges, a few with lanterns
+	var post_m := TrackBuilder.lit(Color("#3a2614"), {roughness = 0.9})
+	var lamp_m := TrackBuilder.glow(Color("#9aff7a"), 2.5)
+	var n := 0
+	var pd: float = s.bridge[0] + 2.0
+	while pd < s.bridge[1]:
+		for side in [-1.0, 1.0]:
+			var p := br.point_at(pd, side * (br.half_width_at(br.idx(pd)) + 0.25))
+			var post := Creakwood.cyl(0.16, 0.2, 1.8, 6, post_m)
+			post.position = Vector3(p.x, br.center_y(pd) + 0.1, p.z)
+			root.add_child(post)
+			if n % 3 == 0:
+				var lamp := Creakwood.sphere(0.22, lamp_m, 8)
+				lamp.position = post.position + Vector3(0, 0.95, 0)
+				root.add_child(lamp)
+		n += 1
+		pd += 6.0
+	# boost planks: glowing arrows on the boards
+	var pad_m := TrackBuilder.glow(Color("#7affd0"), 2.2)
+	for at in s.get("pads", []):
+		root.add_child(b.flat_piece(at, 0.0, 3.6, 4.5, pad_m, 0.08))
