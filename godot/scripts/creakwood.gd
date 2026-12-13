@@ -107,6 +107,83 @@ static func definition() -> Dictionary:
 		},
 	}
 
+# Sliding trunks: heavy travel trunks loose on the Rocking Attic floor. When the floor tilts they slide downhill
+# across the road and thump into the rail, then slide back on the next tilt. Watch the tilt and pass on the high
+# side, or squeeze through the gap between them. A hit spins you round.
+static func _sliding_trunks(track: Track, root: Node3D, pieces: Array) -> void:
+	var wood := TrackBuilder.lit(Color("#6a3e1e"), {roughness = 0.75})
+	var dark := TrackBuilder.lit(Color("#3a2010"), {roughness = 0.8})
+	var brass := TrackBuilder.lit(Color("#c9a04a"), {metallic = 0.8, roughness = 0.3})
+	var trunks := []
+	var spots := [[830.0, -3.0], [843.0, 4.0], [856.0, -5.0]]
+	var movers := []
+	track.set_meta("movers", movers)
+	for k in spots.size():
+		var n := Node3D.new()
+		var body := MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(2.6, 1.3, 1.6)
+		body.mesh = bm; body.material_override = wood; body.position.y = 0.65
+		n.add_child(body)
+		var lid := MeshInstance3D.new()
+		var lm := CylinderMesh.new(); lm.top_radius = 0.8; lm.bottom_radius = 0.8; lm.height = 2.6; lm.radial_segments = 16
+		lid.mesh = lm; lid.material_override = dark
+		lid.rotation.z = PI / 2; lid.position.y = 1.3; lid.scale = Vector3(1, 1, 0.55)
+		n.add_child(lid)
+		for bx in [-0.9, 0.0, 0.9]:
+			var band := MeshInstance3D.new()
+			var bb := BoxMesh.new(); bb.size = Vector3(0.18, 1.35, 1.66)
+			band.mesh = bb; band.material_override = brass; band.position = Vector3(bx, 0.68, 0)
+			n.add_child(band)
+		var lock := MeshInstance3D.new()
+		var lk := BoxMesh.new(); lk.size = Vector3(0.35, 0.4, 0.1)
+		lock.mesh = lk; lock.material_override = brass; lock.position = Vector3(0, 1.0, 0.84)
+		n.add_child(lock)
+		root.add_child(n)
+		trunks.append({n = n, d = float(spots[k][0]), lat = float(spots[k][1]), v = 0.0, thud = 0.0})
+	pieces.append(func(ctx):
+		var dt: float = min(ctx.dt, 0.05)
+		movers.clear()
+		for t in trunks:
+			var i := track.idx(t.d)
+			var lim: float = track.half_width_at(i) - 1.5
+			var rock := track.rock_angle(t.d)
+			# downhill is toward -lateral when the angle is positive (see Track.ground_at)
+			t.v += -sin(rock) * 9.8 * 0.9 * dt
+			t.v *= max(0.0, 1.0 - 1.2 * dt)
+			t.lat += t.v * dt
+			t.thud = max(0.0, t.thud - dt)
+			if abs(t.lat) > lim:
+				t.lat = signf(t.lat) * lim
+				if abs(t.v) > 2.0 and t.thud <= 0.0 and ctx.sfx != null:
+					ctx.sfx.play_at("bonk", t.n.position, 0.9, 40.0)
+					t.thud = 0.5
+				t.v = -t.v * 0.25
+			var p := track.point_at(t.d, t.lat)
+			t.n.position = Vector3(p.x, track.ground_at(t.d, t.lat), p.z)
+			t.n.rotation = Vector3(0, p.heading, rock)
+			t.n.rotation_order = EULER_ORDER_YXZ
+			movers.append({d = t.d, lat = t.lat, r = 1.4, y = t.n.position.y})
+			for k in ctx.karts:
+				if k.y > 1.2 or abs(k.ground_y - t.n.position.y) > 2.5: continue # (the tower loops pass right below)
+				var dx: float = k.x - p.x
+				var dz: float = k.z - p.z
+				var rr: float = 1.4 + k.stats.radius
+				if dx * dx + dz * dz > rr * rr: continue
+				if k.get_meta("trunk_t", -10.0) > ctx.race_time: continue
+				k.set_meta("trunk_t", ctx.race_time + 1.2)
+				if k.shield_time > 0 or k.ghostly_time > 0 or k.ghost_time > 0:
+					k.events.append("bump")
+					continue
+				# a heavy shove sideways (the trunk's way) and a jolt, but no spin
+				k.speed *= 0.75
+				k.stun_time = max(k.stun_time, 0.35)
+				var side := signf(t.v) if abs(t.v) > 0.5 else (1.0 if k.track_lateral > t.lat else -1.0)
+				k.apply_impulse(-cos(p.heading) * side * 7.0, sin(p.heading) * side * 7.0)
+				k.drifting = false
+				k.events.append("hit:trunk")
+				if OS.get_cmdline_user_args().has("--leaplog"): print("TRUNK %s klat=%.1f tlat=%.1f tv=%.1f kd=%.1f td=%.0f sp=%.1f assist=%s" % [k.name, k.track_lateral, t.lat, t.v, k.track_dist, t.d, k.speed, k.assist])
+				k.events.append("bonk"))
+
 static func _items(list: Array, type: String) -> Array:
 	var out := []
 	for i in list.size():
@@ -657,6 +734,7 @@ static func set_pieces(b: TrackBuilder) -> Array:
 	ManorDecor.build_attic(b, pieces)
 	facade.call(az.from, {width = 46.0, height = az.roofH + 3.0, doorH = az.wallH + 1.5, color = "#3a3346", fromRoad = true})
 	facade.call(az.to, {width = 46.0, height = az.roofH + 3.0, doorH = az.wallH + 1.5, color = "#3a3346", flip = true, fromRoad = true})
+	_sliding_trunks(track, root, pieces)
 
 	# ======== Rooftop Ridge: chimneys with smoke, the Boo Moon ========
 	# soft wisps of smoke curling out of the chimneys and drifting off on the wind

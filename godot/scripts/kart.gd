@@ -434,6 +434,10 @@ func collide_with_track(track: Track) -> void:
 		plat = sgn * lim
 	track_lateral = plat
 	offroad = not track.gap[track.ring(p.index)] and abs(plat) > track.half_width_at(p.index) + track.curb_width * 0.6
+	if offroad and track.has_meta("paved"):
+		# floored places beside the road (the secret passage behind the gallery's bookcases)
+		for pz in track.get_meta("paved"):
+			if track.in_range(track_dist, pz.from, pz.to) and plat >= pz.lo and plat <= pz.hi: offroad = false
 
 	var dd: float = p.dist - track_dist
 	if dd > track.length / 2: dd -= track.length

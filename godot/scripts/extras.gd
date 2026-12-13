@@ -20,6 +20,7 @@ const DATA = {
 			open_until = 55.0, open_last = 45.0, # Y-junctions: the side facing the main road is open
 			door_cycle = 4.0, door_open = 2.6, door_closing = 0.4, # then closed for the rest of the cycle
 		},
+		secret = true, # the secret bookcase door in the Peekaboo Gallery (secret_passage.gd)
 		wallGaps = [{from = 1294.0, to = 1336.0, side = -1.0}, {from = 1577.0, to = 1617.0, side = -1.0}],
 		# candy lines: {at, lateral, n, gap} on the main road, or {branch = true, at = branch meters}
 		candy = [
@@ -31,6 +32,7 @@ const DATA = {
 			{at = 1236.0, lateral = -4.5, n = 6, gap = 3.6},
 			{at = 1677.0, lateral = 5.0, n = 4, gap = 3.5},
 			{branch = true, at = 96.0, lateral = 0.0, n = 7, gap = 4.5},
+			{at = 472.0, lateral = -10.0, n = 6, gap = 2.6, secret = true}, # inside the secret passage
 		],
 	},
 }
@@ -48,6 +50,7 @@ var candies: Array = [] # {x, y, z, respawn}
 var candy_mm: Array = [] # MultiMeshInstance3D parts
 var told := {}
 var crypt_flames: Array = []
+var secret: SecretPassage = null
 
 # Add the extras' zones to the track definition before the track is built.
 static func prepare(def: Dictionary) -> void:
@@ -55,6 +58,7 @@ static func prepare(def: Dictionary) -> void:
 	if d == null: return
 	var gaps: Array = def.get("wallGaps", []).duplicate()
 	gaps.append_array(d.get("wallGaps", []))
+	if d.get("secret", false): gaps.append(SecretPassage.wall_gap())
 	def.wallGaps = gaps
 
 func _init(t: Track, r: Node3D, main_builder: TrackBuilder) -> void:
@@ -62,6 +66,7 @@ func _init(t: Track, r: Node3D, main_builder: TrackBuilder) -> void:
 	root = r
 	data = DATA.get(t.def.id, {})
 	if data.has("shortcut"): _build_shortcut(main_builder)
+	if data.get("secret", false): secret = SecretPassage.new(t, r, main_builder)
 	_build_candy()
 
 # ======================================================================
@@ -458,6 +463,7 @@ func door_open_at(t: float) -> float:
 func reset() -> void:
 	sealed = true
 	told = {}
+	if secret != null: secret.reset()
 	for c in candies: c.respawn = 0.0
 	_update_candy_meshes()
 
@@ -473,6 +479,7 @@ func step(dt: float, race) -> void:
 		told.midnight = true
 		race.fx.hazard_speed = 1.35
 	_step_candy(dt, race)
+	if secret != null: secret.step(race)
 	if sc == null: return
 	var br: Track = sc.track
 	var s: Dictionary = sc.def
@@ -585,6 +592,8 @@ func _build_candy() -> void:
 			if line.get("branch", false):
 				if sc == null: continue
 				p = sc.track.point_at(d, line.lateral)
+			elif line.get("secret", false):
+				p = track.point_at(d, -(track.wo[track.idx(d)] + SecretPassage.WIDE / 2))
 			else:
 				p = track.point_at(d, line.lateral)
 			candies.append({x = p.x, y = p.y, z = p.z, respawn = 0.0, ph = randf() * TAU})
@@ -641,6 +650,7 @@ func _step_candy(dt: float, race) -> void:
 				break
 
 func animate(dt: float, time: float, race_time: float) -> void:
+	if secret != null: secret.animate(dt, time, race_time)
 	_candy_time = time
 	if not candy_mm.is_empty(): _update_candy_meshes()
 	ManorDecor.flicker(crypt_flames, time)

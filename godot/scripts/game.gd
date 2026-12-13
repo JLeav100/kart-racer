@@ -2107,6 +2107,8 @@ func _run_autotest() -> void:
 		var per := {}
 		while (state == "race" or (test.has("full") and finish_order.size() < karts.size())) and race_time < float(test.get("seconds", "400")):
 			step_race(STEP)
+			# set pieces (wall ghosts, pendulum, trunks, ...) hit karts from their per-frame code: run them too
+			fx.animate(STEP, race_time, race_time, humans, karts)
 			for k in karts:
 				for e in k.events:
 					events[e] = events.get(e, 0) + 1

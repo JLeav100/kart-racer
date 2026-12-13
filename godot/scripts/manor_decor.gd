@@ -945,6 +945,7 @@ static func build_gallery(b: TrackBuilder, pieces: Array) -> void:
 		for s in [-1.0, 1.0]:
 			var at: float = d + (5.0 if s > 0 else 0.0)
 			if at > z.to - 5: continue
+			if s < 0 and at > SecretPassage.FROM - 2 and at < SecretPassage.TO + 2: continue # the secret bookcases
 			var i := track.idx(at)
 			var idx_list: Array = order_r if s > 0 else order_l
 			var pi: int = idx_list[n % 9]
@@ -969,6 +970,7 @@ static func build_gallery(b: TrackBuilder, pieces: Array) -> void:
 	for spot in table_spots:
 		var at: float = spot.d
 		if at < z.from + 4 or at > z.to - 4: continue
+		if spot.s < 0 and at > SecretPassage.FROM - 2 and at < SecretPassage.TO + 2: continue
 		var i := track.idx(at)
 		var lat: float = spot.s * (track.wo[i] + z.outer * 0.55)
 		var tb := on_road(track, at, lat, 0.0)
