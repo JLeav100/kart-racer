@@ -62,6 +62,7 @@ var drift_trn := 0.0  # the drift's turn rate, eased so the arc has weight inste
 var hop_time := 9.0   # seconds since the last hop
 var wheel_vis := 0.0  # front wheels: steer normally, point to the outside (counter-steer) in a drift
 var glance := 0.0     # where the driver looks (radians, + = left); set by the game when someone is alongside
+var drift_tighten_ok := false # the stick has come back off full-in since the hop, so pushing in now tightens
 var drift_latch := false # a hit cancelled the drift: let go of the button before a new one can start
 var _was_drifting := false
 var slip_v := 0.0
@@ -199,8 +200,8 @@ static func turn_rate_for(st: Dictionary, spd: float) -> float:
 # fractions of the kart's turn rate. At full speed Creakwood's corners need about 0.3 to 0.47 on average and
 # about 0.65 at the very tightest spot, so the middle arc rides most corners a touch wide and full-in takes any of them.
 const DRIFT_WIDE := 0.18
-const DRIFT_MID := 0.32
-const DRIFT_TIGHT := 0.70
+const DRIFT_MID := 0.28
+const DRIFT_TIGHT := 0.68
 static func drift_rate_for(st: Dictionary, s: float) -> float:
 	s = clampf(s, -1.0, 1.0)
 	# eased toward the tight end so a half push is a nudge, not a lunge for the apex
@@ -293,7 +294,9 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		drift_time = 0
 		# the hop breaks the tyres loose: the kart carries straight on for a moment (sliding a little wide),
 		# then the drift arc bites
-		drift_trn = ctl.steer * turn_rate_for(st, speed) * 0.5
+		drift_trn = drift_dir * min(abs(ctl.steer) * turn_rate_for(st, speed) * 0.5, drift_rate_for(st, -1.0))
+		# kids (and most of us) keep the stick pinned the way they hopped: that's the middle arc, not "tighter"
+		drift_tighten_ok = not is_human or assist
 		# the back kicks out with a little overshoot, so starting a drift has a snap to it
 		slip_v -= drift_dir * (5.0 if st.lean < 0.3 else 2.5)
 	if drifting and (not ctl.drift or speed < 7):
@@ -313,6 +316,9 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		# the stick sets the arc; a small dead zone so a resting thumb is the middle arc
 		var raw_s: float = ctl.steer * drift_dir
 		var s: float = maxf(0.0, raw_s - 0.15) / 0.85 if raw_s >= 0 else minf(0.0, raw_s + 0.15) / 0.85
+		# the stick you hopped with counts as the middle arc until you ease off it; after that a push in tightens
+		if raw_s < 0.5: drift_tighten_ok = true
+		if not drift_tighten_ok: s = minf(s, 0.2)
 		var want_trn: float = drift_dir * drift_rate_for(st, s) * low_speed
 		# the arc builds with weight: the kart carries its momentum for a moment, then the slide bites
 		drift_trn += (want_trn - drift_trn) * min(1.0, 5.0 * dt)

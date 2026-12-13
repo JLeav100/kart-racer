@@ -2,8 +2,8 @@ extends SceneTree
 # Drifts one kart through each big corner with the stick held in, centred, pushed out and half in, and prints
 # where across the road it ends up (+ = right). Classic kart drift: the middle arc drifts out a little on the tight
 # corners, full-in cuts toward the inside without slamming the wall straight away, and nothing bonks the wall.
-func ride(t: Track, d0: float, dir: float, stick: float, d1: float) -> String:
-	var k := Kart.new({character = Roster.CHARACTERS[0], vehicle = Roster.VEHICLES[0]})
+func ride(t: Track, d0: float, dir: float, stick: float, d1: float, human := false) -> String:
+	var k := Kart.new({character = Roster.CHARACTERS[0], vehicle = Roster.VEHICLES[0], is_human = human})
 	var q := t.point_at(d0, 0)
 	k.x = q.x; k.z = q.z; k.heading = q.heading; k.speed = 26; k.track_index = t.idx(d0)
 	k.update(1.0 / 60.0, t, {steer = 0.0, gas = 1.0, brake = 0.0, drift = false, item = false}, true)
@@ -57,6 +57,7 @@ func _init() -> void:
 			var d1: float = j * t.spacing
 			print("corner %dm-%dm bend %.3f %s | neutral: %s | tight: %s | wide: %s | half-in: %s" % [int(d0), int(j * t.spacing), c, "R" if dir > 0 else "L",
 				ride(t, d0, dir, 0.0, d1), ride(t, d0, dir, 1.0, d1), ride(t, d0, dir, -1.0, d1), ride(t, d0, dir, 0.5, d1)])
+			print("    player keeps the stick pinned from the hop: ", ride(t, d0, dir, 1.0, d1, true))
 			print("    player holding the centre line: ", player(t, d0, dir, d1))
 			found += 1
 			i += int(80.0 / t.spacing)

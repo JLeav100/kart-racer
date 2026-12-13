@@ -64,7 +64,7 @@ static func want_drift(k: Kart, track: Track, steer: float, best_tier: int, dt: 
 	# already drifting: keep going while the corner lasts, or until the wanted spark color
 	var near := track.curvature_ahead(k.track_index, 6 + k.speed * 0.25)
 	var want_tier: int = mini(best_tier, 3)
-	if steer * k.drift_dir < -0.55: k.ai_drift_bad += dt
+	if steer * k.drift_dir < -0.9: k.ai_drift_bad += dt # wants an even wider arc than the drift allows
 	else: k.ai_drift_bad = max(0.0, k.ai_drift_bad - dt)
 	if k.ai_drift_bad > 0.22: return false
 	if k.drift_tier() >= want_tier and k.speed * near < normal * 0.75: return false
