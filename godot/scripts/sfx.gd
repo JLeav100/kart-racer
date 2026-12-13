@@ -1,5 +1,5 @@
 # Sound for Leavitt Lanes: effects, engines, tires, wind, room echo, ambience and music, mixed like a console racer.
-# All recordings are CC0 (listed in CREDITS.md). See godot/audio/README.md for the mix layout and how to swap a sound.
+# All effects are CC0; the Creakwood music is CC-BY 3.0 (all listed in CREDITS.md). See godot/audio/README.md for the mix layout and how to swap a sound.
 #
 # Buses (made in _ready):
 #   Master  <- hard limiter, so four players at once never crackle
