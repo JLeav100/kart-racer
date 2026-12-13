@@ -1528,8 +1528,10 @@ func handle_events() -> void:
 				sfx.extra_event(e, k) # item hits, the Rocket Boost blast, Bouncy Balloon squeaks
 				match e:
 					"boost":
-						if not k.events.has("use:rocket"): sfx.play("boost", k)
-						input.rumble(k.device_id, 0.3, 0.7, 250)
+						# drift boosts grow with the spark color: orange and purple get a bigger whoosh and a longer rumble
+						var bt: int = k.boost_tier
+						if not k.events.has("use:rocket"): sfx.play("boost", k, 1.0 + 0.15 * max(0, bt - 1))
+						input.rumble(k.device_id, 0.3 + 0.2 * max(0, bt - 1), 0.7 + 0.15 * max(0, bt - 1), 250 + 120 * max(0, bt - 1))
 					"bonk": sfx.play("bonk", k); input.rumble(k.device_id, 0.8, 0.4, 150)
 					"bump": sfx.play("bump", k, 0.7); input.rumble(k.device_id, 0.5, 0.3, 100)
 					"land": sfx.play("land", k); input.rumble(k.device_id, 0.6, 0.3, 120)
