@@ -16,13 +16,19 @@ static func steer_toward(k: Kart, track: Track, lateral: float, lookahead: float
 	var p := track.point_at(k.track_dist + lookahead, lateral)
 	var desired := atan2(p.x - k.x, p.z - k.z)
 	var diff := wrapf(desired - k.heading, -PI, PI)
+	if k.drifting:
+		# in a drift the stick sets the arc (middle = medium arc), so work out the turn rate that reaches the
+		# target point (pure pursuit) and the stick that gives it
+		var dist: float = max(3.0, Vector2(p.x - k.x, p.z - k.z).length())
+		var rate: float = -2.0 * max(0.0, k.speed) * sin(diff) / dist # + = turning right
+		return Kart.drift_stick_for(k.stats, rate * k.drift_dir, k.speed) * k.drift_dir
 	return clampf(-diff * 2.4, -1, 1)
 
 # Fastest speed that still makes the corners ahead with normal steering (or with a drift, if drifting).
 static func safe_speed(k: Kart, track: Track, drifting := false) -> float:
 	var c := track.curvature_ahead(k.track_index, 12 + max(0.0, k.speed) * 0.9)
 	if c <= 1e-4: return 1e9
-	if drifting: return Kart.drift_rate_for(k.stats, 0.55) / c
+	if drifting: return Kart.drift_rate_for(k.stats, 0.95) / c
 	return normal_corner_speed(k.stats, c)
 
 static func normal_corner_speed(st: Dictionary, c: float) -> float:
