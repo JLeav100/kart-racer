@@ -13,7 +13,7 @@ dest_files=["res://.godot/imported/creakwood.mp3-d9a4f8c13ea1446e6c851bc8282ea1c
 [params]
 
 loop=false
-loop_offset=0
+loop_offset=2.03
 bpm=0
 beat_count=0
 bar_beats=4

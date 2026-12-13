@@ -40,8 +40,12 @@ Only files the family made or files marked CC0 may be added. List every new file
 
 Every effect is a public-domain (**CC0**) recording from [Freesound](https://freesound.org), trimmed, layered,
 filtered and leveled for the game. We credit them anyway, with thanks. Wind and the tires on road, wood and dirt are
-made from filtered noise by a script, and the countdown beeps are synthesized. The Godot music is the same CC0 music
+made from filtered noise by a script, and the countdown beeps are synthesized. The Godot menu and podium music is the same CC0 music
 as above.
+
+The Godot Creakwood Manor race music is **[Disco Is Undead](https://opengameart.org/content/disco-is-undead) by
+FoxSynergy**, licensed [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) (attribution required). File:
+`godot/audio/music/creakwood.mp3`, trimmed at the start and leveled for the game; otherwise unchanged.
 
 | Files | Source | License |
 | --- | --- | --- |
