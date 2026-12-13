@@ -149,7 +149,7 @@ func animate(ctx) -> void:
 			_throw(ctx)
 	if node.visible:
 		var i := track.idx(d_r)
-		var lat: float = SIDE * (track.wo[i] + 3.6)
+		var lat: float = SIDE * (track.wo[i] + 4.8)
 		var p := track.point_at(d_r, lat)
 		var gallop: float = ctx.time * 11.0
 		node.position = Vector3(p.x, track.center_y(d_r) + abs(sin(gallop)) * 0.35 - (1.0 - shown) * 3.0, p.z)

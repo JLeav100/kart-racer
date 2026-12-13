@@ -505,6 +505,12 @@ func step(dt: float, race) -> void:
 			# leave the main road onto the branch: past the main road's edge and on the branch's road
 			if not track.in_range(k.track_dist, s.from - 5, s.from + 70) and not track.in_range(k.track_dist, s.to - 60, s.to + 2): continue
 			if k.track_lateral * s.side < track.def.width / 2.0 + track.curb_width * 0.5: continue
+			# helper riders never wander into the shortcut while the door is chained shut (lap 1): they'd be stuck
+			if sealed and k.is_human and (k.assist or OS.get_cmdline_user_args().has("--assistbots")) and track.in_range(k.track_dist, s.from - 5, s.from + 70):
+				k.track_lateral = s.side * (track.def.width / 2.0 + track.curb_width * 0.5 - 0.05)
+				var pk := track.point_at(k.track_dist, k.track_lateral)
+				k.x = pk.x; k.z = pk.z
+				continue
 			var bp := br.project(k.x, k.z)
 			if abs(bp.lateral) > br.half_width_at(bp.index) + 0.5 or bp.dist > br.length - 3: continue
 			k.branch = br
