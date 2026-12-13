@@ -738,6 +738,7 @@ static func set_pieces(b: TrackBuilder) -> Array:
 	facade.call(az.from, {width = 46.0, height = az.roofH + 3.0, doorH = az.wallH + 1.5, color = "#3a3346", fromRoad = true})
 	facade.call(az.to, {width = 46.0, height = az.roofH + 3.0, doorH = az.wallH + 1.5, color = "#3a3346", flip = true, fromRoad = true})
 	_sliding_trunks(track, root, pieces)
+	HeadlessRider.build(track, root, pieces) # final lap, Lantern Lane
 
 	# ======== Rooftop Ridge: chimneys with smoke, the Boo Moon ========
 	# soft wisps of smoke curling out of the chimneys and drifting off on the wind
