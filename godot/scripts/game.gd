@@ -1928,6 +1928,7 @@ func update_podium(dt: float) -> void:
 				m.root.rotation.y = sin(results_time * 1.6) * 0.6
 			else:
 				m.root.position.y = pm.y + abs(sin(results_time * 2.0 + pm.place)) * 0.2
+			m.celebrate(dt, time, 1.0 if pm.place == 0 else 0.7) # arms up on the podium
 		fx.animate(dt, time, 0, [], [])
 		_apply_ambience(0, null)
 	if results_time < 2.0: return
@@ -2050,6 +2051,7 @@ func _process(delta: float) -> void:
 		if state == "results": update_results(dt)
 	if state == "lobby": return
 	if not paused:
+		RacerModel.race_clock = race_time # drivers crouch for the countdown and settle in after GO
 		for k in karts: k.model.sync(k, dt, time)
 		for i in humans.size(): update_cam(i, humans[i], dt)
 		fx.animate(dt, time, race_time, humans, karts)

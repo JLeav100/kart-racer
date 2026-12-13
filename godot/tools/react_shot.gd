@@ -1,7 +1,7 @@
 extends SceneTree
 # Close-ups of a racer's reactions in one ride, to check the rigged poses:
 #   --char=id --veh=kart --out=dir   -> dir/<char>_<veh>_<reaction>.jpg
-const REACTIONS := ["drive", "steer", "whoa", "throw", "cheer", "slump", "podium"]
+const REACTIONS := ["drive", "steer", "whoa", "throw", "cheer", "slump", "podium", "ready", "lead", "jump"]
 func _init() -> void:
 	var args := {}
 	for a in OS.get_cmdline_user_args():
@@ -31,6 +31,7 @@ func _init() -> void:
 		var m: RacerModel = sr.model
 		m._last_place = 4
 		var t := 1.0
+		RacerModel.race_clock = -2.0 if r == "ready" else 100.0
 		match r:
 			"steer": k.steer_vis = 0.8
 			"whoa": m.react("hit:oil")
@@ -38,7 +39,9 @@ func _init() -> void:
 			"cheer": k.place = 3
 			"slump": k.place = 5
 			"podium": k.finished = true; k.place = 1
-		var steps := {"throw": 12, "slump": 25, "podium": 120}.get(r, 6)
+			"lead": m._last_place = 2; k.place = 1
+			"jump": k.air_time = 0.8
+		var steps := {"throw": 12, "cheer": 50, "lead": 50, "slump": 62, "podium": 120, "ready": 30}.get(r, 6)
 		for i in steps:
 			t += 1.0 / 60.0
 			m._animate_driver(k, 1.0 / 60.0, t)
