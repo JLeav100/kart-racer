@@ -53,9 +53,7 @@ FoxSynergy**, licensed [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 | `godot/audio/sfx/amb-crypt.ogg` | [Ambient Rumble](https://freesound.org/people/Fission9/sounds/460459/) by Fission9 | CC0 |
 | `godot/audio/sfx/amb-house.ogg` | [Apartment Room Tone.wav](https://freesound.org/people/cMilan/sounds/426767/) by cMilan | CC0 |
 | `godot/audio/sfx/amb-night.ogg` | [Ambiance_Nature_Night_Cricket_Calm_Loop_Stereo.wav](https://freesound.org/people/Nox_Sound/sounds/637083/) by Nox_Sound | CC0 |
-| `godot/audio/sfx/bat.ogg`, `godot/audio/sfx/rescue.ogg` | [hanging bats (two) with wings.wav](https://freesound.org/people/sastoryteller/sounds/352899/) by sastoryteller | CC0 |
-| `godot/audio/sfx/bike-off.ogg`, `godot/audio/sfx/bike-on.ogg` | [Exhaust of a Motorcycle_Yamaha_Tenere_250CC.wav](https://freesound.org/people/Singular_Estudio/sounds/510230/) by Singular_Estudio | CC0 |
-| `godot/audio/sfx/blocked.ogg` | [magicShield_block.wav](https://freesound.org/people/rafaelzimrp/sounds/570853/) by rafaelzimrp | CC0 |
+| `godot/audio/sfx/rescue.ogg` | [hanging bats (two) with wings.wav](https://freesound.org/people/sastoryteller/sounds/352899/) by sastoryteller | CC0 |
 | `godot/audio/sfx/boost-1.ogg`, `godot/audio/sfx/launch.ogg` | [Nitro Activation](https://freesound.org/people/strexet/sounds/404333/) by strexet | CC0 |
 | `godot/audio/sfx/boost-2.ogg` | [Rocket boost](https://freesound.org/people/impe93/sounds/610533/) by impe93 | CC0 |
 | `godot/audio/sfx/boost-loop.ogg` | [Rocket Boost Engine Loop.wav](https://freesound.org/people/qubodup/sounds/146770/) by qubodup | CC0 |
@@ -73,33 +71,18 @@ FoxSynergy**, licensed [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 | `godot/audio/sfx/crow.ogg` | [Crow Caw](https://freesound.org/people/Jofae/sounds/361470/) by Jofae | CC0 |
 | `godot/audio/sfx/door.ogg` | [Opening a creaking door](https://freesound.org/people/Ryding/sounds/125957/) by Ryding | CC0 |
 | `godot/audio/sfx/drip.ogg` | [Water Drop 01](https://freesound.org/people/LilMati/sounds/348022/) by LilMati | CC0 |
-| `godot/audio/sfx/eggs.ogg`, `godot/audio/sfx/throw.ogg`, `godot/audio/sfx/weed.ogg` | [Throwing / Whip Effect](https://freesound.org/people/denao270/sounds/346373/) by denao270 | CC0 |
-| `godot/audio/sfx/eggs.ogg` | [egg - crack 01.wav](https://freesound.org/people/Anthousai/sounds/336613/) by Anthousai | CC0 |
+| `godot/audio/sfx/throw.ogg` | [Throwing / Whip Effect](https://freesound.org/people/denao270/sounds/346373/) by denao270 | CC0 |
 | `godot/audio/sfx/final-lap.ogg`, `godot/audio/sfx/win.ogg` | [BELL.wav](https://freesound.org/people/kgeshev/sounds/378799/) by kgeshev | CC0 |
 | `godot/audio/sfx/finish.ogg`, `godot/audio/sfx/lap.ogg` | [bell ding 1.wav](https://freesound.org/people/5ro4/sounds/611113/) by 5ro4 | CC0 |
 | `godot/audio/sfx/finish.ogg` | [Cheer 2.wav](https://freesound.org/people/jayfrosting/sounds/333404/) by jayfrosting | CC0 |
-| `godot/audio/sfx/ghost.ogg` | [Spirit-Breath1.aif](https://freesound.org/people/timgormly/sounds/152721/) by timgormly | CC0 |
-| `godot/audio/sfx/hands.ogg`, `godot/audio/sfx/weed.ogg` | [Rustling leaves](https://freesound.org/people/giddster/sounds/437356/) by giddster | CC0 |
-| `godot/audio/sfx/hands.ogg` | [groan.mp3](https://freesound.org/people/Kneeling/sounds/473525/) by Kneeling | CC0 |
-| `godot/audio/sfx/kart-off.ogg`, `godot/audio/sfx/kart-on.ogg` | [Quad Bike_ATV Engine.wav](https://freesound.org/people/Alex_hears_things/sounds/379915/) by Alex_hears_things | CC0 |
 | `godot/audio/sfx/land-1.ogg`, `godot/audio/sfx/land-2.ogg` | [Jump Landing [remix MentalSanityOff's jumping 148796]](https://freesound.org/people/qubodup/sounds/172960/) by qubodup | CC0 |
-| `godot/audio/sfx/lasso.ogg` | [Lasso rope being spun, spinning through air then throw](https://freesound.org/people/zapsplat.com/sounds/719638/) by zapsplat.com | CC0 |
 | `godot/audio/sfx/launch.ogg`, `godot/audio/sfx/rescue.ogg` | [Woosh](https://freesound.org/people/florianreichelt/sounds/683096/) by florianreichelt | CC0 |
-| `godot/audio/sfx/oil.ogg`, `godot/audio/sfx/slip.ogg` | [Splattt.mp3](https://freesound.org/people/SlykMrByches/sounds/55234/) by SlykMrByches | CC0 |
 | `godot/audio/sfx/owl.ogg` | [Owl Hoot](https://freesound.org/people/Breviceps/sounds/465697/) by Breviceps | CC0 |
-| `godot/audio/sfx/pickup.ogg` | [Pop Sound](https://freesound.org/people/ConarB13/sounds/401542/) by ConarB13 | CC0 |
-| `godot/audio/sfx/pickup.ogg` | [Fantasy_ui_Button_3.wav](https://freesound.org/people/ZenithInfinitiveStudios/sounds/376745/) by ZenithInfinitiveStudios | CC0 |
 | `godot/audio/sfx/rexsteps.ogg` | [Giant Walking Fast.wav](https://freesound.org/people/facklere/sounds/458051/) by facklere | CC0 |
-| `godot/audio/sfx/roar-1.ogg` | [Dino Hiss Dragon Roar](https://freesound.org/people/999999990/sounds/320345/) by 999999990 | CC0 |
-| `godot/audio/sfx/roar-2.ogg` | [Dragon: Snarl, Roar + Attack](https://freesound.org/people/Breviceps/sounds/466830/) by Breviceps | CC0 |
-| `godot/audio/sfx/saucer-off.ogg` | [Hover vehicle idle loop](https://freesound.org/people/MickBoere/sounds/348857/) by MickBoere | CC0 |
-| `godot/audio/sfx/saucer-on.ogg` | [Hover vehicle rev loop](https://freesound.org/people/MickBoere/sounds/348856/) by MickBoere | CC0 |
 | `godot/audio/sfx/shield.ogg` | [Force Field 01.wav](https://freesound.org/people/LilMati/sounds/702771/) by LilMati | CC0 |
-| `godot/audio/sfx/skid.ogg`, `godot/audio/sfx/slip.ogg` | [car park skiding corner.wav](https://freesound.org/people/martian/sounds/178889/) by martian | CC0 |
+| `godot/audio/sfx/skid.ogg` | [car park skiding corner.wav](https://freesound.org/people/martian/sounds/178889/) by martian | CC0 |
 | `godot/audio/sfx/spark.ogg` | [Spark](https://freesound.org/people/elliott.klein/sounds/189630/) by elliott.klein | CC0 |
 | `godot/audio/sfx/sputter.ogg` | [R03-12-Antique Auto Sputter and Backfire.wav](https://freesound.org/people/craigsmith/sounds/481663/) by craigsmith | CC0 |
-| `godot/audio/sfx/stomp.ogg` | [Dinosaur falls to the ground](https://freesound.org/people/Breviceps/sounds/457531/) by Breviceps | CC0 |
-| `godot/audio/sfx/swap.ogg` | [Fast Warp In](https://freesound.org/people/GammaGool/sounds/735062/) by GammaGool | CC0 |
 | `godot/audio/sfx/thunder.ogg` | [Distant Thunder 3](https://freesound.org/people/Fission9/sounds/581124/) by Fission9 | CC0 |
 | `godot/audio/sfx/ui-back.ogg`, `godot/audio/sfx/ui-pause.ogg` | [Hover 1](https://freesound.org/people/plasterbrain/sounds/237422/) by plasterbrain | CC0 |
 | `godot/audio/sfx/ui-join.ogg` | [SFX UI Button Click](https://freesound.org/people/suntemple/sounds/253168/) by suntemple | CC0 |
@@ -110,6 +93,33 @@ FoxSynergy**, licensed [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 | `godot/audio/sfx/wisp.ogg` | [Cliche Magic Spell Sound](https://freesound.org/people/qubodup/sounds/817466/) by qubodup | CC0 |
 | `godot/audio/sfx/yanked.ogg` | [Whip Crack.m4a](https://freesound.org/people/SciFiSounds/sounds/529925/) by SciFiSounds | CC0 |
 | `godot/audio/sfx/yanked.ogg` | [Rope Swooshing](https://freesound.org/people/Robo9418/sounds/840334/) by Robo9418 | CC0 |
+| `godot/audio/sfx/bat.ogg` | [Duck Flapping Wings](https://freesound.org/people/OwennewO/sounds/719107/) by OwennewO | CC0 |
+| `godot/audio/sfx/bike-off.ogg`, `godot/audio/sfx/bike-on.ogg` | [Motorcycle - Benelli](https://freesound.org/people/Vrymaa/sounds/737778/) by Vrymaa | CC0 |
+| `godot/audio/sfx/blocked.ogg` | [Sound Design Elements Impact SFX PS 043](https://freesound.org/people/AudioPapkin/sounds/812709/) by AudioPapkin | CC0 |
+| `godot/audio/sfx/chicken-boom.ogg` | [Boom and Rattle](https://freesound.org/people/GammaGool/sounds/732089/) by GammaGool | CC0 |
+| `godot/audio/sfx/chicken-boom.ogg` | [Chicken](https://freesound.org/people/D4XX/sounds/607245/) by D4XX | CC0 |
+| `godot/audio/sfx/drift-pop.ogg` | [BACKFIRE.ogg](https://freesound.org/people/CeebFrack/sounds/105351/) by CeebFrack | CC0 |
+| `godot/audio/sfx/egg-smash.ogg` | [Smashed Egg](https://freesound.org/people/pandartb3d/sounds/627927/) by pandartb3d | CC0 |
+| `godot/audio/sfx/eng-drift.ogg` | [Hot-Rod-V8-start-roughIdle-rev-DriveAway-xDR020.wav](https://freesound.org/people/Ears68/sounds/146832/) by Ears68 | CC0 |
+| `godot/audio/sfx/eng-rocket.ogg` | [Rocket Flight Loop](https://freesound.org/people/qubodup/sounds/171106/) by qubodup | CC0 |
+| `godot/audio/sfx/eng-zippy.ogg` | [Two-stroke saw idling, revving, shutting off.](https://freesound.org/people/Mihacappy/sounds/753527/) by Mihacappy | CC0 |
+| `godot/audio/sfx/ghost.ogg` | [Bird-Cry-Spooky5.aif](https://freesound.org/people/timgormly/sounds/152717/) by timgormly | CC0 |
+| `godot/audio/sfx/hands.ogg` | [Digging in wet course sand (1)](https://freesound.org/people/f3bbbo/sounds/651292/) by f3bbbo | CC0 |
+| `godot/audio/sfx/hands.ogg` | [Frankenstein groan 01](https://freesound.org/people/TllDrkStrngr/sounds/594010/) by TllDrkStrngr | CC0 |
+| `godot/audio/sfx/kart-off.ogg`, `godot/audio/sfx/kart-on.ogg` | [engine_throttle.wav](https://freesound.org/people/mhad/sounds/390795/) by mhad | CC0 |
+| `godot/audio/sfx/lasso.ogg` | [swishes.wav](https://freesound.org/people/buzbe20/sounds/389771/) by buzbe20 | CC0 |
+| `godot/audio/sfx/oil.ogg` | [Watermelon_Splat4.wav](https://freesound.org/people/lolamadeus/sounds/159662/) by lolamadeus | CC0 |
+| `godot/audio/sfx/pickup.ogg` | [Power Up](https://freesound.org/people/NearTheAtmoshphere/sounds/683185/) by NearTheAtmoshphere | CC0 |
+| `godot/audio/sfx/roar-1.ogg` | [T-rex roar -KingofTheForest.wav](https://freesound.org/people/Nerdwizard78/sounds/643747/) by Nerdwizard78 | CC0 |
+| `godot/audio/sfx/rocket.ogg` | [Afterburner](https://freesound.org/people/TiesWijnen/sounds/413312/) by TiesWijnen | CC0 |
+| `godot/audio/sfx/roll-monster.ogg` | [tire_rolling_1.wav](https://freesound.org/people/mhad/sounds/390798/) by mhad | CC0 |
+| `godot/audio/sfx/saucer-off.ogg`, `godot/audio/sfx/saucer-on.ogg` | [Alien Ship Idle Loop](https://freesound.org/people/Qvantor/sounds/883868/) by Qvantor | CC0 |
+| `godot/audio/sfx/slip.ogg` | [Tire.ogg](https://freesound.org/people/egomassive/sounds/536769/) by egomassive | CC0 |
+| `godot/audio/sfx/squeak-1.ogg`, `godot/audio/sfx/squeak-2.ogg`, `godot/audio/sfx/squeak-3.ogg` | [Squeak 001](https://freesound.org/people/mjvilches/sounds/362198/) by mjvilches | CC0 |
+| `godot/audio/sfx/squeal.ogg` | [Tires Squeaking.aif](https://freesound.org/people/RutgerMuller/sounds/104026/) by RutgerMuller | CC0 |
+| `godot/audio/sfx/stomp.ogg` | [ĐộngĐấtNgắn](https://freesound.org/people/SieuAmThanh/sounds/555393/) by SieuAmThanh | CC0 |
+| `godot/audio/sfx/swap.ogg` | [Teleport In Arrival](https://freesound.org/people/Qvantor/sounds/880773/) by Qvantor | CC0 |
+| `godot/audio/sfx/weed.ogg` | [CrushingLeaves02](https://freesound.org/people/falcospizaetus/sounds/489913/) by falcospizaetus | CC0 |
 
 ## Code
 
