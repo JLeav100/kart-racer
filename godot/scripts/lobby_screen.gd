@@ -21,6 +21,9 @@ var footer: Dictionary = {}
 var countdown: Label
 var countdown_box: PanelContainer
 var title_l: Label
+var title_box: Control
+var bands := false
+var footer_key := ""
 var sub_l: Label
 
 func setup(g) -> void:
@@ -29,7 +32,9 @@ func setup(g) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func clear() -> void:
-	for ch in get_children(): ch.queue_free()
+	for ch in get_children():
+		remove_child(ch) # out of the tree right away: its pictures point at showrooms that may be gone
+		ch.queue_free()
 	struct_sig = ""
 	P = [null, null, null, null]
 
@@ -52,6 +57,8 @@ func _build(S: Vector2) -> void:
 		remove_child(ch)
 		ch.queue_free()
 	P = [null, null, null, null]
+	_blocks.clear()
+	footer_key = ""
 	em = em_for(S)
 	# dim the night scene behind so the panels read; it still shows faintly between the corners
 	var dim := ColorRect.new()
@@ -91,12 +98,18 @@ func _build(S: Vector2) -> void:
 	var area := Rect2(margin, top_h, S.x - margin * 2, S.y - top_h - foot_h)
 	var qw := (area.size.x - gap) / 2.0
 	var qh := (area.size.y - gap) / 2.0
+	# one or two players race in top and bottom halves, so here they get the full width too
+	bands = game.slots[2] == null and game.slots[3] == null
 	for i in 4:
 		var r := Rect2(area.position + Vector2((i % 2) * (qw + gap), (i / 2) * (qh + gap)), Vector2(qw, qh))
+		if bands:
+			if i >= 2: continue
+			r = Rect2(area.position + Vector2(0, i * (qh + gap)), Vector2(area.size.x, qh))
 		var panel: Control = _player_panel(i, r.size) if game.slots[i] != null else _join_panel(i)
 		panel.position = r.position
 		panel.size = r.size
 		add_child(panel)
+	for i in 4:
 		if game.slots[i] == null and game.showrooms[i] != null:
 			game.showrooms[i].queue_free()
 			game.showrooms[i] = null
@@ -108,6 +121,11 @@ func _build(S: Vector2) -> void:
 	fb.size = Vector2(S.x, foot_h)
 	add_child(fb)
 	footer = {box = fb}
+	if bands and game.slots[0] != null and game.slots[1] != null:
+		# both bands are taken: a third or fourth player can still join from here
+		_chip(fb, "A", 0.85)
+		_text(fb, "Join", 0.85, Color.WHITE)
+		_spacer(fb, em * 0.8)
 	footer.who = _text(fb, "", 0.85, Color(1, 1, 1, 0.9))
 	_chip(fb, "X", 0.85)
 	footer.cpus = _text(fb, "", 0.85, Color.WHITE)
@@ -117,17 +135,22 @@ func _build(S: Vector2) -> void:
 	_spacer(fb, em * 0.8)
 	_chip(fb, "Menu", 0.85)
 	_text(fb, "Settings", 0.85, Color.WHITE)
-	# "Starting in 3" sits in the middle where the corners meet, only once everyone is ready
+	# once everyone is ready: a big 3, 2, 1 in the top strip where the track name was (with a tick each second)
 	countdown_box = PanelContainer.new()
-	var sb := Hud.rounded(Color(0.1, 0.06, 0.17, 0.96), int(em), Color("#ffe27a"), int(max(3.0, em * 0.14)))
-	sb.content_margin_left = em * 1.2; sb.content_margin_right = em * 1.2
-	sb.content_margin_top = em * 0.3; sb.content_margin_bottom = em * 0.3
+	var d := top_h * 1.0
+	var sb := Hud.rounded(Color("#ffe27a"), int(d / 2), Color.WHITE, int(max(2.0, em * 0.1)))
 	countdown_box.add_theme_stylebox_override("panel", sb)
-	countdown = Hud.label("", int(em * 1.8), Color("#ffe27a"))
+	countdown_box.custom_minimum_size = Vector2(d, d)
+	countdown_box.size = Vector2(d, d)
+	countdown_box.position = Vector2((S.x - d) / 2, top_h * 0.03)
+	countdown = Hud.label("", int(d * 0.8), Color("#2b1b00"), true, 0)
+	countdown.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	countdown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	countdown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	countdown_box.add_child(countdown)
 	countdown_box.visible = false
 	add_child(countdown_box)
+	title_box = tb
 
 func _join_panel(i: int) -> Control:
 	var pc: Color = Roster.PLAYER_COLORS[i]
@@ -225,12 +248,13 @@ func _player_panel(i: int, size_px: Vector2) -> Control:
 		if is_instance_valid(srv) and tex.size.x > 8 and tex.size.y > 8:
 			srv.size = Vector2i(int(tex.size.x), int(tex.size.y))
 			srv.fit(tex.size.x / tex.size.y))
-	# "READY!" ribbon along the bottom of the stage
+	# "READY!" stamp in the stage's top corner (the ride hops when A is pressed)
 	var rbox := CenterContainer.new()
-	rbox.size_flags_vertical = Control.SIZE_SHRINK_END
+	rbox.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	rbox.size_flags_horizontal = Control.SIZE_SHRINK_END
 	rbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(rbox)
-	var ready_l := Hud.label("READY!", int(em * 1.4), Color.WHITE, true, 0)
+	var ready_l := Hud.label("READY!", int(em * 1.05), Color.WHITE, true, 0)
 	var rsb := Hud.rounded(pc.darkened(0.1), int(em * 0.5))
 	rsb.content_margin_left = em * 0.8; rsb.content_margin_right = em * 0.8
 	rsb.content_margin_top = em * 0.05; rsb.content_margin_bottom = em * 0.1
@@ -238,7 +262,8 @@ func _player_panel(i: int, size_px: Vector2) -> Control:
 	ready_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	rbox.add_child(ready_l)
 	var rpad := MarginContainer.new()
-	rpad.add_theme_constant_override("margin_bottom", int(em * 0.3))
+	rpad.add_theme_constant_override("margin_top", int(em * 0.3))
+	rpad.add_theme_constant_override("margin_right", int(em * 0.3))
 	rpad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rbox.remove_child(ready_l)
 	rpad.add_child(ready_l)
@@ -282,7 +307,7 @@ func _player_panel(i: int, size_px: Vector2) -> Control:
 	d.helper_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	d.act_chip = _chip(foot, "A", 1.0)
 	d.act_l = _text(foot, "", 1.0, Color.WHITE)
-	d.cache = {}
+	d.key = ""
 	P[i] = d
 	return panel
 
@@ -350,60 +375,77 @@ func refresh(all_ready: bool) -> void:
 		var d = P[i]
 		var s = game.slots[i]
 		if d == null or s == null: continue
-		var pc: Color = Roster.PLAYER_COLORS[i]
 		var c: Dictionary = Roster.CHARACTERS[s.char]
 		var v: Dictionary = Roster.VEHICLES[s.veh]
-		var e: Dictionary = Roster.ENGINES[s.eng]
-		var w: Dictionary = Roster.WHEELS[s.whl]
-		var pt: Dictionary = Roster.PAINTS[s.paint]
 		if game.showrooms[i] != null:
 			game.showrooms[i].show_ride(c, v, game._slot_look(s))
-		d.name_l.text = c.name
-		_bg(d.panel_sb, PANEL_BG.lerp(pc.darkened(0.55), 0.55) if s.ready else PANEL_BG)
-		d.ready_badge.visible = s.ready
-		var names := [c.name, v.name, e.name, w.name, pt.name]
-		var icons := [Roster.portrait(c.id), Roster.portrait(v.id), Roster.part_icon("engine", e.id), Roster.part_icon("wheels", w.id), null]
-		var descs := [_racer_desc(c), {kart = "Steady and grippy", bike = "Nimble, leans into turns", saucer = "Floats over grass"}[v.id],
-			e.desc, w.desc, _paint_desc(pt)]
-		for r in 5:
-			var row: Dictionary = d.rows[r]
-			var active: bool = s.row == r and not s.ready
-			row.name.text = names[r]
-			row.cap.text = descs[r] if active else ROW_NAMES[r]
-			row.cap.add_theme_color_override("font_color", Color(1, 1, 1, 0.9) if active else Color(1, 1, 1, 0.5))
-			row.name.add_theme_color_override("font_color", Color.WHITE if active else Color(1, 1, 1, 0.82))
-			row.la.modulate.a = 1.0 if active else 0.0
-			row.ra.modulate.a = 1.0 if active else 0.0
-			_bg(row.sb, Color(pc.darkened(0.25), 0.75) if active else Color(1, 1, 1, 0.05))
-			if row.sb.border_color != Color(pc.lightened(0.3), 1.0 if active else 0.0):
-				row.sb.border_color = Color(pc.lightened(0.3), 1.0 if active else 0.0)
-			var is_paint := r == 4
-			row.swatch.visible = is_paint
-			row.icon.visible = not is_paint
-			_bg(row.tile_sb, Color(0, 0, 0, 0) if is_paint else Color(1, 1, 1, 0.92))
-			if is_paint: _bg(row.swatch_sb, pt.get("tint", Color.WHITE.lerp(c.color, 0.6)))
-			else: row.icon.texture = icons[r]
-		for row in d.rows: row.panel.modulate.a = 0.6 if s.ready else 1.0
-		d.helper_l.text = "Helper " + ("ON" if s.assist else "OFF")
-		d.helper_l.add_theme_color_override("font_color", Color("#ffe27a") if s.assist else Color(1, 1, 1, 0.7))
-		_set_chip(d.act_chip, "B" if s.ready else "A")
-		d.act_l.text = "Change" if s.ready else "Ready"
-		for b in d.bars: b.queue_redraw()
+		var leaving: bool = s.get("leave_t", 0.0) > 0.0
+		var key := "%d|%d|%d|%d|%d|%d|%s|%s|%s" % [s.char, s.veh, s.eng, s.whl, s.paint, s.row, s.ready, s.assist, leaving]
+		if key != d.key:
+			d.key = key
+			_refresh_panel(i, d, s)
+		# the bars only change with a choice, and blink while a change is showing
+		if s.flash_t > 0 or d.get("flashing", false):
+			for b in d.bars: b.queue_redraw()
+		d.flashing = s.flash_t > 0
 	# footer
 	var host: int = game._host_slot()
-	var lvl: Dictionary = AI.SKILLS[AI.SKILL_ORDER[game.cpu_level]]
-	footer.who.text = ("P%d:" % (host + 1)) if host >= 0 else ""
-	footer.cpus.text = "%d computer racer%s" % [game.cpu_count, "" if game.cpu_count == 1 else "s"]
-	footer.level.text = "%s level" % lvl.name
 	var locked: bool = host >= 0 and game.slots[host].ready
-	footer.box.modulate.a = 0.55 if locked else 1.0
-	# countdown in the middle
+	var fk := "%d|%d|%d|%s" % [host, game.cpu_count, game.cpu_level, locked]
+	if fk != footer_key:
+		footer_key = fk
+		var lvl: Dictionary = AI.SKILLS[AI.SKILL_ORDER[game.cpu_level]]
+		footer.who.text = ("P%d:" % (host + 1)) if host >= 0 else ""
+		footer.cpus.text = "%d computer racer%s" % [game.cpu_count, "" if game.cpu_count == 1 else "s"]
+		footer.level.text = "%s level" % lvl.name
+		footer.box.modulate.a = 0.55 if locked else 1.0
 	countdown_box.visible = all_ready
-	if all_ready:
-		countdown.text = "Starting in %d" % int(ceil(game.start_timer))
-		var S := get_viewport().get_visible_rect().size
-		countdown_box.reset_size()
-		countdown_box.position = (S - countdown_box.size) / 2
+	title_box.visible = not all_ready
+	if all_ready: countdown.text = str(maxi(1, int(ceil(game.start_timer))))
+
+# everything in one player's corner that depends on their choices
+func _refresh_panel(i: int, d: Dictionary, s: Dictionary) -> void:
+	var pc: Color = Roster.PLAYER_COLORS[i]
+	var c: Dictionary = Roster.CHARACTERS[s.char]
+	var v: Dictionary = Roster.VEHICLES[s.veh]
+	var e: Dictionary = Roster.ENGINES[s.eng]
+	var w: Dictionary = Roster.WHEELS[s.whl]
+	var pt: Dictionary = Roster.PAINTS[s.paint]
+	d.name_l.text = c.name
+	# ready: a bright, thicker border and a light tint, not a heavy block of colour
+	_bg(d.panel_sb, PANEL_BG.lerp(pc.darkened(0.5), 0.22) if s.ready else PANEL_BG)
+	d.panel_sb.border_color = pc.lightened(0.35) if s.ready else pc
+	d.panel_sb.set_border_width_all(int(max(4.0, em * 0.24)) if s.ready else int(max(3.0, em * 0.14)))
+	d.ready_badge.visible = s.ready
+	var names := [c.name, v.name, e.name, w.name, pt.name]
+	var icons := [Roster.portrait(c.id), Roster.portrait(v.id), Roster.part_icon("engine", e.id), Roster.part_icon("wheels", w.id), null]
+	var descs := [_racer_desc(c), {kart = "Steady and grippy", bike = "Nimble, leans into turns", saucer = "Floats over grass"}[v.id],
+		e.desc, w.desc, _paint_desc(pt)]
+	for r in 5:
+		var row: Dictionary = d.rows[r]
+		var active: bool = s.row == r and not s.ready
+		row.name.text = names[r]
+		# only the row being changed has a caption: what the choice does
+		row.cap.text = descs[r]
+		row.cap.visible = active
+		row.name.add_theme_color_override("font_color", Color.WHITE if active else Color(1, 1, 1, 0.85))
+		row.la.modulate.a = 1.0 if active else 0.0
+		row.ra.modulate.a = 1.0 if active else 0.0
+		_bg(row.sb, Color(pc.darkened(0.25), 0.75) if active else Color(1, 1, 1, 0.05))
+		row.sb.border_color = Color(pc.lightened(0.3), 1.0 if active else 0.0)
+		var is_paint := r == 4
+		row.swatch.visible = is_paint
+		row.icon.visible = not is_paint
+		_bg(row.tile_sb, Color(0, 0, 0, 0) if is_paint else Color(1, 1, 1, 0.92))
+		if is_paint: _bg(row.swatch_sb, pt.get("tint", Color.WHITE.lerp(c.color, 0.6)))
+		else: row.icon.texture = icons[r]
+		row.panel.modulate.a = 0.75 if s.ready else 1.0
+	d.helper_l.text = "Helper " + ("ON" if s.assist else "OFF")
+	d.helper_l.add_theme_color_override("font_color", Color("#ffe27a") if s.assist else Color(1, 1, 1, 0.85))
+	var leaving: bool = s.get("leave_t", 0.0) > 0.0
+	_set_chip(d.act_chip, "B" if (s.ready or leaving) else "A")
+	d.act_l.text = "Leaving…" if leaving else ("Change" if s.ready else "Ready")
+	for b in d.bars: b.queue_redraw()
 
 func _settings_line() -> String:
 	var t := "%d lap%s" % [game.save.laps, "" if game.save.laps == 1 else "s"]
@@ -432,7 +474,7 @@ func _draw_bar(bar: Control, i: int, key: String) -> void:
 	var h := bar.size.y
 	var seg := w / 10.0
 	var gap: float = max(2.0, seg * 0.12)
-	var blink: float = 0.8 + 0.2 * sin(game.time * 14.0) if ss.flash_t > 0 else 1.0
+	var blink: float = snappedf(0.8 + 0.2 * sin(game.time * 14.0), 0.05) if ss.flash_t > 0 else 1.0
 	for n in 10:
 		var r := Rect2(n * seg + gap * 0.5, 0, seg - gap, h)
 		var c := Color(1, 1, 1, 0.1)

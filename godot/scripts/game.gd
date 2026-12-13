@@ -416,6 +416,7 @@ func _button_line(parts: Array, size: int, color := Color.WHITE) -> HBoxContaine
 # Each player's panel: a turntable with their ride, then five rows (Racer, Ride, Engine, Wheels, Paint) shown as
 # pictures, then six big stat bars that flash green or red on whatever the last change moved.
 const LOBBY_ROWS := 5
+const LEAVE_HOLD := 0.9 # seconds of holding B to leave the lobby
 
 func enter_lobby() -> void:
 	state = "lobby"
@@ -539,7 +540,15 @@ func update_lobby(dt: float) -> void:
 				if showrooms[idx] != null: showrooms[idx].pulse()
 			if input.pressed(id, "confirm"):
 				s.ready = true; sfx.play("ready")
-			elif input.pressed(id, "back"):
+				if showrooms[idx] != null: showrooms[idx].pulse()
+			# leaving takes holding B for a moment, so a kid's "oops, go back" never throws their ride away
+			var holding_b: bool = input.devices.has(id) and input.devices[id].cur.back
+			if input.pressed(id, "back"):
+				s.leave_armed = true # counts only from a fresh press, not a B still held from "Change"
+				sfx.play("tick")
+			s.leave_armed = s.get("leave_armed", false) and holding_b
+			s.leave_t = s.get("leave_t", 0.0) + dt if s.leave_armed else 0.0
+			if s.leave_t >= LEAVE_HOLD:
 				slots[idx] = null; sfx.play("back")
 		elif input.pressed(id, "back"):
 			s.ready = false; sfx.play("back")
@@ -556,7 +565,9 @@ func update_lobby(dt: float) -> void:
 			if not s.ready: all_ready = false
 	all_ready = any and all_ready
 	if all_ready:
+		var before := int(ceil(start_timer))
 		start_timer -= dt
+		if int(ceil(start_timer)) != before and start_timer > 0: sfx.play("tick")
 		if start_timer <= 0:
 			new_cup()
 			start_race()
@@ -859,6 +870,7 @@ func start_race() -> void:
 			showrooms[i].queue_free()
 			showrooms[i] = null
 	_clear_podium()
+	lobby_screen.clear()
 	lobby_ui.visible = false
 	results_ui.visible = false
 	menu = {}
