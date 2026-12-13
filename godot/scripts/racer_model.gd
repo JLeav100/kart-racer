@@ -35,9 +35,7 @@ var driver_pivot: Node3D = null
 var rig: RigDriver = null # a driver with a skeleton: hands on the wheel, real reactions
 var _glance := 0.0
 var _cheer := 0.0
-var _flinch := 0.0
 var _last_place := 0
-var _cheer_cd := 0.0
 var engine_part: Node3D = null
 var lift := 0.0
 var own_shield: MeshInstance3D = null
@@ -567,21 +565,91 @@ func set_shadows(on: bool) -> void:
 		if n is MeshInstance3D and n != flame and n != shield:
 			(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+# Something just happened to this racer (the kart's events, passed on by the game before they're cleared).
+func react(e: String) -> void:
+	if _done:
+		return # after the finish line the driver just celebrates (or not); bumps and hits don't interrupt it
+	if e == "boost": _kick_in = 1.0
+	elif e == "land": _land = 1.0
+	elif e == "hopland": _land = max(_land, 0.4)
+	elif e in ["slip", "stomp", "lassoed", "swapped"] or e.begins_with("hit:"): _whoa_in = 1.0
+	elif e == "bonk": _whoa_in = max(_whoa_in, 0.45) # walls get scraped a lot: a jolt and half-raised arms
+	elif e == "bump": _whoa_in = max(_whoa_in, 0.15) # a bump only jolts the head; it happens a lot in a pack
+	elif e in ["use:oil", "use:eggs"]: _throw = 0.5; _toss_back = true # dropped behind: a toss over the shoulder
+	elif (e.begins_with("use:") and not e in ["use:shield", "use:ghost"]) or e in ["lasso", "swap"]:
+		_throw = 0.5; _toss_back = false
+
+static var race_clock := 0.0 # the race clock (negative during the countdown), set by the game each frame
+var _kick := 0.0
+var _kick_in := 0.0
+var _land := 0.0
+var _whoa := 0.0
+var _whoa_in := 0.0
+var _throw := 0.0
+var _toss_back := false
+var _slump := 0.0
+var _party := 0.0
+var _done := false
+var _react_cd := 0.0     # one shared cooldown for cheers and slumps
+var _pending_place := 0  # a place change has to hold for a moment before anyone reacts to it
+var _pending_time := 0.0
+var _big_cheer := false
+var _was_counting := false
+var _body_k := 0.0
+
+const CHEER_LEN := 1.1
+const SLUMP_LEN := 1.4
+
 func _animate_driver(k: Kart, dt: float, time: float) -> void:
 	if driver_pivot == null: return
-	# reactions
-	_cheer_cd = max(0.0, _cheer_cd - dt)
-	if _last_place != 0 and k.place < _last_place and not k.finished and _cheer_cd <= 0:
-		_cheer = 0.7
-		_cheer_cd = 5.0 # a cheer now and then reads; one every few seconds is noise
-	_last_place = k.place
-	if k.spin_time > 0.3 or k.stun_time > 0.3: _flinch = 0.5
+	_done = k.finished
+	# place reactions: a cheer when you pass someone (a big two-armed one for taking the lead), slumped shoulders
+	# when someone passes you. Not in the opening scramble, only once the new place has held for a moment
+	# (two karts side by side swap places constantly), and only now and then: one shared cooldown.
+	_react_cd = max(0.0, _react_cd - dt)
+	var racing: bool = not k.finished and abs(k.speed) > 6.0 and race_clock > 4.0
+	if _last_place == 0: _last_place = k.place
+	if k.place != _last_place:
+		if k.place != _pending_place:
+			_pending_place = k.place
+			_pending_time = 0.0
+		_pending_time += dt
+		if _pending_time >= 0.6:
+			if racing and _react_cd <= 0 and _whoa <= 0.3:
+				if k.place < _last_place:
+					_cheer = CHEER_LEN; _slump = 0.0; _big_cheer = k.place == 1
+				else:
+					_slump = SLUMP_LEN; _cheer = 0.0
+				_react_cd = 6.0
+			_last_place = k.place
+	else:
+		_pending_place = 0
+	if k.spin_time > 0.2 or k.stun_time > 0.2: _whoa_in = max(_whoa_in, 0.6)
+	# podium finishers celebrate; everyone else gives a little wave at the finish
+	_party += ((1.0 if k.finished and k.place <= 3 else (0.35 if k.finished else 0.0)) - _party) * min(1.0, 3.0 * dt)
+	# the countdown: crouched forward, rocking with the revs; GO shoves everyone back into the seat
+	var counting := race_clock < 0.0
+	if _was_counting and not counting: _kick_in = 1.0
+	_was_counting = counting
+	var ready: float = 1.0 if counting and race_clock > -3.5 else 0.0
+	# reactions snap toward their target over a few frames, never in a single frame
+	_whoa = move_toward(_whoa, _whoa_in, dt * 12.0) if _whoa_in > _whoa else _whoa
+	_whoa_in = 0.0 if _whoa >= _whoa_in - 0.001 else _whoa_in
+	_kick = move_toward(_kick, _kick_in, dt * 10.0) if _kick_in > _kick else _kick
+	_kick_in = 0.0 if _kick >= _kick_in - 0.001 else _kick_in
 	_cheer = max(0.0, _cheer - dt)
-	_flinch = max(0.0, _flinch - dt)
+	_whoa = max(0.0, _whoa - dt * 1.4)
+	_kick = max(0.0, _kick - dt * 2.5)
+	_land = max(0.0, _land - dt * 4.0)
+	_throw = max(0.0, _throw - dt)
+	_slump = max(0.0, _slump - dt)
+	var slump_f: float = clampf(_slump / 0.3, 0.0, 1.0) * clampf((SLUMP_LEN - _slump) / 0.15, 0.0, 1.0) if _slump > 0 else 0.0
+	var cheer_f: float = clampf(_cheer / 0.2, 0.0, 1.0) * clampf((CHEER_LEN - _cheer) / 0.1, 0.0, 1.0) if _cheer > 0 else 0.0
 	# glance at whoever is right alongside (Kart.glance is set by the game each frame), otherwise look ahead.
-	# In a drift, look into the corner.
+	# In a drift, look into the corner. In the countdown, size up the racer next to you.
 	var want: float = k.glance
 	if k.drifting: want = k.drift_dir * -0.15
+	if ready > 0: want = sin(time * 0.9 + k.x) * 0.3
 	want = clampf(want, -0.3, 0.3) # small turns: big swivels looked odd on a seated model
 	_glance += (want - _glance) * min(1.0, 5.0 * dt)
 	var speed_f: float = clampf(abs(k.speed) / 25.0, 0.0, 1.0)
@@ -591,25 +659,43 @@ func _animate_driver(k: Kart, dt: float, time: float) -> void:
 	r.z = k.steer_vis * 0.16 * speed_f
 	r.x = (-0.1 if k.boost_time > 0 else 0.0) + clampf(-k.vy * 0.03, -0.12, 0.12)
 	var pos := Vector3.ZERO
-	# engine shake and a bump when landing
-	pos.y = sin(time * 31.0 + k.x) * 0.012 * speed_f
-	if _cheer > 0:
-		# a little bounce and a wiggle: "got 'em!"
-		var c := _cheer / 0.7
-		pos.y += abs(sin(c * PI * 3)) * 0.05
-		r.z += sin(c * PI * 4) * 0.1
-	if _flinch > 0:
-		r.y += sin(_flinch * 40.0) * 0.12 * (_flinch / 0.5)
-		r.x += 0.15 * (_flinch / 0.5)
+	# engine shake, a squat on landing, rocking with the revs on the start line
+	pos.y = sin(time * 31.0 + k.x) * 0.012 * speed_f - 0.09 * sin(_land * PI)
+	pos.y += ready * (0.025 * sin(time * 14.0) if k.gas_in > 0.5 else 0.0)
+	if cheer_f > 0:
+		# a bounce and a wiggle: "got 'em!"
+		var c := 1.0 - _cheer / CHEER_LEN
+		pos.y += abs(sin(c * PI * 4)) * 0.08 * cheer_f
+		r.z += sin(c * PI * 5) * 0.12 * cheer_f
+	if _party > 0.01: pos.y += abs(sin(time * 6.0)) * 0.06 * _party
 	if not driver_pivot.has_meta("seat_y"): driver_pivot.set_meta("seat_y", driver_pivot.position.y)
+	_body_k = 1.0
 	if rig != null:
-		# the skeleton does the leaning, looking, steering and cheering; the whole body still bounces with
+		# the skeleton does the leaning, looking, steering and reactions; the whole body still bounces with
 		# hops, landings and cheers, and rocks back when hit
-		rig.pose(k, dt, time, _glance, _cheer, _flinch)
+		rig.pose(k, dt, time, {glance = _glance, cheer = cheer_f, big = _big_cheer, whoa = clampf(_whoa, 0.0, 1.0),
+			throw = _throw, back = _toss_back, kick = _kick, slump = slump_f, celebrate = _party, ready = ready})
 		r.y = 0.0
 		r.z *= 0.5
+		r.x += 0.1 * _whoa
+		_body_k = rig.body_k # small-armed racers (Chicken, Alien) also react with the whole body
+	if _body_k > 0:
+		# no skeleton (the Ghost), or arms too small to read: the whole body does the reacting
+		r.y += (sin(time * 22.0) * 0.3 * _whoa + sin(time * 7.0) * 0.2 * slump_f) * _body_k
+		var own := 1.0 if rig == null else 0.3 # a rigged spine already leans; don't fold the racer in half
+		r.x += (0.2 * _whoa - 0.22 * _kick + 0.25 * slump_f * own + 0.12 * ready * own) * _body_k
+		r.z += sin(time * 13.0) * 0.15 * _whoa * _body_k
+		pos.y += (0.14 * _whoa * abs(sin(time * 9.0)) - 0.08 * slump_f + 0.1 * cheer_f * abs(sin(time * 14.0))) * _body_k
+		if _throw > 0: r.y += sin((1.0 - _throw / 0.5) * PI) * -0.35 * _body_k # a twist as it flings the item
 	driver_pivot.rotation = r
 	driver_pivot.position.y = float(driver_pivot.get_meta("seat_y")) + pos.y
+
+# the podium: arms up and pumping (or a happy bob for the Ghost)
+func celebrate(dt: float, time: float, amount: float) -> void:
+	if rig != null:
+		rig.pose({}, dt, time, {celebrate = amount})
+	elif driver_pivot != null:
+		driver_pivot.rotation = Vector3(-0.15 * amount, sin(time * 4.0) * 0.4 * amount, sin(time * 6.0) * 0.12 * amount)
 
 # a resting pose for the lobby showroom: no effects, wheels still
 func pose() -> void:
