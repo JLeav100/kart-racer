@@ -567,17 +567,47 @@ func set_shadows(on: bool) -> void:
 		if n is MeshInstance3D and n != flame and n != shield:
 			(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+# Something just happened to this racer (the kart's events, passed on by the game before they're cleared).
+func react(e: String) -> void:
+	if e == "boost": _kick = 1.0
+	elif e in ["land"]: _land = 1.0
+	elif e == "hopland": _land = max(_land, 0.4)
+	elif e in ["slip", "stomp", "lassoed", "swapped", "bonk"] or e.begins_with("hit:"): _whoa = 1.0
+	elif e == "bump": _whoa = max(_whoa, 0.15) # a bump only jolts; it happens a lot in a pack
+	elif e.begins_with("use:") or e in ["lasso", "swap"]: _throw = 0.5
+
+var _kick := 0.0
+var _land := 0.0
+var _whoa := 0.0
+var _throw := 0.0
+var _slump := 0.0
+var _slump_cd := 0.0
+var _party := 0.0
+
 func _animate_driver(k: Kart, dt: float, time: float) -> void:
 	if driver_pivot == null: return
-	# reactions
+	# reactions: a cheer when you pass someone, slumped shoulders when someone passes you (each now and then:
+	# every few seconds is noise), arms up when hit or spinning, a shove back on boosts, a dip on landings
 	_cheer_cd = max(0.0, _cheer_cd - dt)
-	if _last_place != 0 and k.place < _last_place and not k.finished and _cheer_cd <= 0:
+	_slump_cd = max(0.0, _slump_cd - dt)
+	var racing: bool = not k.finished and abs(k.speed) > 6.0
+	if _last_place != 0 and k.place < _last_place and racing and _cheer_cd <= 0:
 		_cheer = 0.7
-		_cheer_cd = 5.0 # a cheer now and then reads; one every few seconds is noise
+		_cheer_cd = 5.0
+	elif _last_place != 0 and k.place > _last_place and racing and _slump_cd <= 0 and _whoa <= 0:
+		_slump = 1.2
+		_slump_cd = 7.0
 	_last_place = k.place
-	if k.spin_time > 0.3 or k.stun_time > 0.3: _flinch = 0.5
+	if k.spin_time > 0.2 or k.stun_time > 0.2: _whoa = max(_whoa, 0.6)
+	_party += ((1.0 if k.finished and k.place <= 3 else 0.0) - _party) * min(1.0, 3.0 * dt)
 	_cheer = max(0.0, _cheer - dt)
-	_flinch = max(0.0, _flinch - dt)
+	_flinch = max(0.0, _whoa * 0.5)
+	_whoa = max(0.0, _whoa - dt * 1.4)
+	_kick = max(0.0, _kick - dt * 2.5)
+	_land = max(0.0, _land - dt * 4.0)
+	_throw = max(0.0, _throw - dt)
+	_slump = max(0.0, _slump - dt)
+	var slump_f: float = clampf(_slump / 0.3, 0.0, 1.0) * clampf((1.2 - _slump) / 0.15 + 0.0, 0.0, 1.0) if _slump > 0 else 0.0
 	# glance at whoever is right alongside (Kart.glance is set by the game each frame), otherwise look ahead.
 	# In a drift, look into the corner.
 	var want: float = k.glance
@@ -591,23 +621,30 @@ func _animate_driver(k: Kart, dt: float, time: float) -> void:
 	r.z = k.steer_vis * 0.16 * speed_f
 	r.x = (-0.1 if k.boost_time > 0 else 0.0) + clampf(-k.vy * 0.03, -0.12, 0.12)
 	var pos := Vector3.ZERO
-	# engine shake and a bump when landing
-	pos.y = sin(time * 31.0 + k.x) * 0.012 * speed_f
+	# engine shake, a squat on landing
+	pos.y = sin(time * 31.0 + k.x) * 0.012 * speed_f - 0.09 * sin(_land * PI)
 	if _cheer > 0:
 		# a little bounce and a wiggle: "got 'em!"
 		var c := _cheer / 0.7
 		pos.y += abs(sin(c * PI * 3)) * 0.05
 		r.z += sin(c * PI * 4) * 0.1
-	if _flinch > 0:
-		r.y += sin(_flinch * 40.0) * 0.12 * (_flinch / 0.5)
-		r.x += 0.15 * (_flinch / 0.5)
+	if _party > 0.01: pos.y += abs(sin(time * 6.0)) * 0.06 * _party
 	if not driver_pivot.has_meta("seat_y"): driver_pivot.set_meta("seat_y", driver_pivot.position.y)
 	if rig != null:
-		# the skeleton does the leaning, looking, steering and cheering; the whole body still bounces with
+		# the skeleton does the leaning, looking, steering and reactions; the whole body still bounces with
 		# hops, landings and cheers, and rocks back when hit
-		rig.pose(k, dt, time, _glance, _cheer, _flinch)
+		rig.pose(k, dt, time, {glance = _glance, cheer = _cheer, whoa = clampf(_whoa, 0.0, 1.0), throw = _throw,
+			kick = _kick, slump = slump_f, celebrate = _party})
 		r.y = 0.0
 		r.z *= 0.5
+		r.x += 0.1 * _whoa
+	else:
+		# no skeleton (the Ghost): the whole body does the reacting
+		r.y += sin(time * 22.0) * 0.3 * _whoa + sin(time * 7.0) * 0.2 * slump_f
+		r.x += 0.2 * _whoa - 0.22 * _kick + 0.25 * slump_f
+		r.z += sin(time * 13.0) * 0.15 * _whoa
+		pos.y += 0.12 * _whoa * abs(sin(time * 9.0)) - 0.08 * slump_f
+		if _throw > 0: r.y += sin((1.0 - _throw / 0.5) * PI) * -0.35 # a twist as it flings the item
 	driver_pivot.rotation = r
 	driver_pivot.position.y = float(driver_pivot.get_meta("seat_y")) + pos.y
 

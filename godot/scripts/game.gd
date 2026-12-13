@@ -1517,6 +1517,8 @@ func collide_karts() -> void:
 
 func handle_events() -> void:
 	for k in karts:
+		if k.model != null:
+			for e in k.events: k.model.react(e) # the driver reacts: arms up when hit, a throw, a shove back on boosts
 		if k.is_human:
 			for e in k.events:
 				match e:

@@ -29,10 +29,25 @@ var _par: PackedInt32Array
 var _q: Array[Quaternion] = []
 var _g: Array[Transform3D] = []
 var B := {}           # bone name -> index
+var grip_w := 1.0
+var grip_dy := 0.0
+var arms_k := 1.0  # how far reactions lift the arms (less for flowing clothes)
 
 # where each racer's old legless model was cut (fraction of full height); the seat sits there
 const CUT := {"robot": 0.3, "alien": 0.3, "ghost": 0.0, "cowboy": 0.42, "cowgirl": 0.42, "frankie": 0.38, "bride": 0.42,
 	"angel-girl": 0.42, "angel-boy": 0.42, "chicken": 0.28, "banana": 0.35}
+
+# per-racer fit, judged from close-up shots: lift (game m) raises a racer who sank into the seat (round bodies
+# and tall antennas/combs made the old height rule seat them low), size shrinks a racer who filled the cockpit,
+# grip_w spreads the hands for wide shoulders
+const TUNE := {
+	"robot": {lift = 0.2, grip_w = 1.15},
+	"alien": {lift = 0.12},
+	"chicken": {lift = 0.24, grip_w = 1.15},
+	"frankie": {size = 0.7, lift = 0.0, grip_w = 1.2, grip_dy = -0.08},
+	"bride": {lift = 0.04, arms = 0.55}, # her veil and sleeves stretch when the arms go high
+	"banana": {lift = 0.04},
+}
 
 static func available(id: String) -> bool:
 	return ResourceLoader.exists("res://models/rigs/%s.glb" % id)
@@ -41,9 +56,13 @@ func _init(id: String, vehicle_id: String, seated_height: float, cut_frac: float
 	var scene: Node3D = (load("res://models/rigs/%s.glb" % id) as PackedScene).instantiate()
 	cut = cut_frac
 	# same size as the old seated model: its height was the part above the cut
-	s = seated_height / ((1.0 - cut) * FULL_HEIGHT)
+	var tune: Dictionary = TUNE.get(id, {})
+	s = seated_height / ((1.0 - cut) * FULL_HEIGHT) * float(tune.get("size", 1.0))
 	scene.scale = Vector3.ONE * s
-	scene.position.y = -cut * FULL_HEIGHT * s
+	scene.position.y = -cut * FULL_HEIGHT * s + float(tune.get("lift", 0.0))
+	grip_w = float(tune.get("grip_w", 1.0))
+	grip_dy = float(tune.get("grip_dy", 0.0))
+	arms_k = float(tune.get("arms", 1.0))
 	add_child(scene)
 	sk = scene.find_children("*", "Skeleton3D", true, false)[0]
 	ride = RIDES.get(vehicle_id, RIDES.kart)
@@ -146,40 +165,61 @@ func _reach(a: int, b: int, c: int, target: Vector3, pole: Vector3) -> void:
 	_aim(a, b, elbow)
 	_aim(b, c, S + dir * d)
 
-# k: the Kart (or {} for a still pose); called every frame
-func pose(k, dt: float, time: float, glance := 0.0, cheer := 0.0, flinch := 0.0) -> void:
+# k: the Kart (or {} for a still pose); called every frame.
+# fx: reaction levels from RacerModel, each 0..1 unless noted: glance (radians), cheer (s left), whoa (hit/spin-out),
+# throw (s left on an item throw), kick (boost shove), slump (lost a place), celebrate (finished on the podium)
+func pose(k, dt: float, time: float, fx := {}) -> void:
 	for i in _q.size(): _q[i] = _rest[i].basis.get_rotation_quaternion()
-	var steer: float = k.steer_vis if k is Kart else 0.0
-	var boost: bool = k.boost_time > 0 if k is Kart else false
-	var speed_f: float = clampf(abs(k.speed) / 25.0, 0.0, 1.0) if k is Kart else 0.0
+	var is_k: bool = k is Kart
+	var steer: float = k.steer_vis if is_k else 0.0
+	var boost: bool = k.boost_time > 0 if is_k else false
+	var speed_f: float = clampf(abs(k.speed) / 25.0, 0.0, 1.0) if is_k else 0.0
+	var glance: float = fx.get("glance", 0.0)
+	var cheer: float = fx.get("cheer", 0.0)
+	var whoa: float = fx.get("whoa", 0.0)
+	var throw_t: float = fx.get("throw", 0.0)
+	var kick: float = fx.get("kick", 0.0)
+	var slump: float = fx.get("slump", 0.0)
+	var party: float = fx.get("celebrate", 0.0)
+	var air: float = clampf((k.air_time - 0.15) * 3.0, 0.0, 1.0) if is_k else 0.0
 	var up := Vector3.UP
 	# --- spine: sit up, lean forward for bikes and boosts, lean into the corner ---
 	var pitch: float = ride.lean + (0.12 if boost else 0.0)
+	pitch -= 0.3 * kick          # the boost shoves you back into the seat for a moment
+	pitch += 0.3 * slump         # shoulders drop when someone gets past
+	pitch -= 0.18 * whoa + 0.1 * air + 0.12 * party
 	# lean into the corner, and hard into a drift so it reads from behind the kart
-	var roll: float = steer * (0.4 if (k is Kart and k.drifting) else 0.15) * speed_f
+	var roll: float = steer * (0.4 if (is_k and k.drifting) else 0.15) * speed_f
+	roll += sin(time * 13.0) * 0.12 * whoa # thrown about when hit
 	for nm in ["Spine02", "Spine01", "Spine"]:
 		var i := _bone(nm)
 		_turn(i, Vector3.RIGHT, pitch / 3.0)
 		_turn(i, Vector3.FORWARD, -roll / 3.0)
-	# --- head: look where you're going, glance at racers alongside, shake when hit ---
+	# --- head: look into the turn, glance at racers alongside, shake when hit, hang it after being passed ---
 	var head := _bone("Head")
-	var yaw: float = glance + sin(flinch * 40.0) * 0.2 * (flinch / 0.5)
+	var yaw: float = glance + steer * 0.22 * speed_f
+	yaw += sin(time * 22.0) * 0.35 * whoa
+	yaw += sin(time * 7.0) * 0.28 * slump # "no, no, no"
+	yaw += sin(time * 9.0) * 0.2 * party
 	_turn(_bone("neck"), up, yaw * 0.4)
 	_turn(head, up, yaw * 0.6)
-	_turn(head, Vector3.RIGHT, -pitch * 0.6) # keep eyes on the road when leaning
+	_turn(head, Vector3.RIGHT, -pitch * 0.6 + 0.35 * slump - 0.25 * kick) # eyes on the road; chin down when passed
 	_turn(head, Vector3.FORWARD, roll * 0.5) # tip the head into the corner
-	# --- legs: forward to the pedals or pegs ---
+	# --- legs: forward to the pedals or pegs; they kick out in the air and on a hit ---
 	for side in [1.0, -1.0]:
 		var pre := "Left" if side > 0 else "Right"
 		var f: Vector3 = ride.foot
-		var foot := _pt(Vector3(f.x * side, f.y, f.z))
+		var kickout: float = max(air * 0.5, whoa) * 0.12
+		var foot := _pt(Vector3(f.x * side * (1.0 + kickout), f.y + kickout * (1.0 + sin(time * 16.0 + side)), f.z))
 		var knee_pole := _pt(Vector3(f.x * side * 1.6, 1.2, 0.6))
 		_reach(_bone(pre + "UpLeg"), _bone(pre + "Leg"), _bone(pre + "Foot"), foot, knee_pole)
 		_aim(_bone(pre + "Foot"), _bone(pre + "ToeBase"), foot + _pt(Vector3(0, -0.1, 1)) - _pt(Vector3.ZERO))
-	# --- arms: hands on the wheel or bars, turning with your steering ---
+	# --- arms: hands on the wheel or bars, turning with your steering; reactions pull them off ---
 	for side in [1.0, -1.0]:
 		var pre := "Left" if side > 0 else "Right"
 		var g: Vector3 = ride.grip
+		g.x *= grip_w
+		g.y += grip_dy
 		var hand := Vector3(g.x * side, g.y, g.z)
 		if ride.get("bars", false):
 			# handlebars swing around the steering head: one grip comes back, the other goes forward
@@ -187,10 +227,27 @@ func pose(k, dt: float, time: float, glance := 0.0, cheer := 0.0, flinch := 0.0)
 		else:
 			var c: Vector3 = ride.wheel_c
 			hand = c + (hand - c).rotated(ride.column.normalized(), steer * ride.turn * 0.5)
-		if side < 0 and cheer > 0:
+		var right: bool = side < 0
+		# hit or spinning out: both arms fly up and flail
+		if whoa > 0:
+			var flail := Vector3(0.55 * side, 1.08 + 0.12 * sin(time * 19.0 + side * 1.7), 0.35 + 0.1 * cos(time * 15.0 + side))
+			hand = hand.lerp(flail, clampf((whoa - 0.2) * 3.0, 0.0, 1.0) * arms_k) # small bumps only jolt the head
+		# finished on the podium: both fists up, pumping in turn
+		if party > 0:
+			var pump := Vector3(0.45 * side, 1.28 + 0.13 * sin(time * 9.0 + (PI if right else 0.0)), 0.2)
+			hand = hand.lerp(pump, party * arms_k)
+		# using an item: the right arm winds back and throws (forward, or a toss over the shoulder for a drop)
+		if right and throw_t > 0:
+			var ph: float = 1.0 - throw_t / 0.5
+			var wind := Vector3(-0.38, 1.15, -0.25)
+			var rel := Vector3(-0.3, 0.95, 0.95)
+			var t2 := hand.lerp(wind, smoothstep(0.0, 0.35, ph)).lerp(rel, smoothstep(0.35, 0.7, ph))
+			hand = hand.lerp(t2, clampf(min(ph / 0.1, (1.0 - ph) / 0.25), 0.0, 1.0))
+		if right and cheer > 0:
 			# "got 'em!": the right fist goes up and pumps
 			var c2 := cheer / 0.7
-			hand = Vector3(-0.5, 1.35 + 0.12 * sin(c2 * PI * 4), 0.1) # up and out, clear of the hat
+			var fist := Vector3(-0.5, 1.35 + 0.12 * sin(c2 * PI * 4), 0.1) # up and out, clear of the hat
+			hand = hand.lerp(fist, clampf(cheer * 6.0, 0.0, 1.0) * arms_k)
 		var elbow_pole := _pt(Vector3(g.x * side * 2.5, -0.6, -0.4))
 		_reach(_bone(pre + "Arm"), _bone(pre + "ForeArm"), _bone(pre + "Hand"), _pt(hand), elbow_pole)
 	if _yoke != null: _yoke.rotation = Vector3(0, 0, PI / 2 - steer * ride.turn * 0.5)
