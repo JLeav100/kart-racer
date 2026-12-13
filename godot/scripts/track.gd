@@ -10,6 +10,25 @@ extends RefCounted
 var def: Dictionary
 var open := false # an open curve (a shortcut branch) instead of a closed loop
 var time := 0.0 # race time, for moving road parts
+var flip_on := false # the final lap: the room in def.flip is upside down (karts drive on its ceiling)
+
+# Upside-down room: how karts and cameras are drawn there. A half turn about the road's center line at half the
+# room's height (ramped in and out like a barrel roll). Physics stays on the floor; only the drawing turns over.
+func flip_amount(dist: float) -> float:
+	var f = def.get("flip")
+	if f == null or not flip_on: return 0.0
+	var d := wrap_dist(dist)
+	if d < f.from or d > f.to: return 0.0
+	return smooth(clampf(min(d - f.from, f.to - d) / f.ramp, 0.0, 1.0))
+
+func flip_xf(dist: float) -> Transform3D:
+	var a := flip_amount(dist)
+	if a <= 0.0: return Transform3D.IDENTITY
+	var p := point_at(dist, 0)
+	var c := Vector3(p.x, center_y(dist) + def.flip.h / 2.0, p.z)
+	var axis := Vector3(sin(p.heading), 0, cos(p.heading)).normalized()
+	var rot := Transform3D(Basis(axis, PI * a), Vector3.ZERO)
+	return Transform3D(Basis.IDENTITY, c) * rot * Transform3D(Basis.IDENTITY, -c)
 var length := 0.0
 var count := 0
 var spacing := 1.0

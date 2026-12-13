@@ -44,6 +44,7 @@ var own_shield: MeshInstance3D = null
 var marker: MeshInstance3D = null
 var wings: Node3D = null   # bat wings that unfold over the Big Leap
 var _wing_open := 0.0
+var _rot := Vector3.ZERO
 
 static var _spark_tex: Texture2D
 static var _shadow_tex: Texture2D
@@ -687,13 +688,13 @@ func sync(k: Kart, dt: float, time: float) -> void:
 	_animate_driver(k, dt, time)
 	var st := k.stats
 	var bob: float = st.hover + sin(time * 3 + k.x) * 0.12 if st.hover > 0 else 0.0
-	root.position = Vector3(k.x, k.ground_y + k.y + bob, k.z)
-	var r := root.rotation
+	var r := _rot
 	r.x += (k.pitch - r.x) * min(1.0, 10 * dt)
 	r.z += (k.roll - r.z) * min(1.0, 10 * dt)
 	r.y = k.heading
+	_rot = r
 	root.rotation_order = EULER_ORDER_YXZ
-	root.rotation = r
+	root.transform = k.vis_xf * Transform3D(Basis.from_euler(r, EULER_ORDER_YXZ), Vector3(k.x, k.ground_y + k.y + bob, k.z))
 	body.rotation_order = EULER_ORDER_YXZ
 	var br := Vector3.ZERO
 	br.y = k.slip + k.spin_time * PI * 4

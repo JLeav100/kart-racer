@@ -770,6 +770,7 @@ static func build_foyer(b: TrackBuilder, pieces: Array) -> void:
 		for s in [-1.0, 1.0]:
 			var i := track.idx(d)
 			# stood a little off the curved wall and kept below the cornice, so the whole arch shows
+			if s < 0 and d > HighRoad.ENTRY[0] - 3 and d < HighRoad.LANE_END + 3: continue # (the staircase lane)
 			var lat: float = s * (track.wo[i] + z.outer - 0.3)
 			var w := on_road(track, d, lat, 5.9)
 			w.rotation.y = face_road(track, d, s)
@@ -808,8 +809,8 @@ static func build_foyer(b: TrackBuilder, pieces: Array) -> void:
 	var wood := TrackBuilder.lit(Color("#3a2216"), {roughness = 0.6})
 	var red := TrackBuilder.lit(Color("#9a1424"), {roughness = 1.0})
 	var gold := TrackBuilder.lit(Color("#c9a24a"), {metallic = 0.6, roughness = 0.35})
-	var s0 := 393.0
-	var s1 := 425.0
+	var s0 := HighRoad.STAIRS[0]
+	var s1 := HighRoad.STAIRS[1]
 	var top_h := 6.6
 	var steps := 22
 	var step_ts := []
@@ -823,14 +824,16 @@ static func build_foyer(b: TrackBuilder, pieces: Array) -> void:
 			var lat: float = s * (track.wo[i] + z.outer * 0.5)
 			var p := track.point_at(sd, lat)
 			var base_y: float = track.ground_at(sd, 0)
-			var h := top_h * (f + 1.0 / steps)
+			var h := top_h * (f + 1.0 / steps) if s > 0 else top_h * f + 0.05 # (left: the drivable stairs, under the carpet)
 			var run := (s1 - s0) / steps
 			var basis := Basis(Vector3.UP, p.heading)
 			step_ts.append(Transform3D(basis.scaled(Vector3(z.outer - 1.2, h, run + 0.05)), Vector3(p.x, base_y + h / 2, p.z)))
+			if s < 0: continue # the drivable side draws its own carpet, banister and posts (high_road.gd)
 			tread_ts.append(Transform3D(basis.scaled(Vector3(z.outer * 0.5, 0.06, run * 0.9)), Vector3(p.x, base_y + h + 0.03, p.z)))
 			# banister posts on the road side
 			var bp := track.point_at(sd, s * (track.wo[i] + 0.7))
 			post_ts.append(Transform3D(basis.scaled(Vector3(1, 1.1, 1)), Vector3(bp.x, base_y + h + 0.55, bp.z)))
+		if s < 0: continue
 		# the handrail: a long thin box along the slope
 		var ra := track.point_at(s0, s * (track.wo[track.idx(s0)] + 0.7))
 		var rb := track.point_at(s1, s * (track.wo[track.idx(s1)] + 0.7))
@@ -857,7 +860,7 @@ static func build_foyer(b: TrackBuilder, pieces: Array) -> void:
 	baluster.top_radius = 0.07; baluster.bottom_radius = 0.1; baluster.height = 1.0; baluster.radial_segments = 6
 	Creakwood.add_instances(root, {mesh = baluster, material = wood, base = Transform3D.IDENTITY}, post_ts, 1000.0)
 	# the balcony across the end of the hall
-	var bd := 428.0
+	var bd := (HighRoad.STAIRS[1] + HighRoad.LANDING_END) / 2.0 - 1.0 # across the hall between the two landings
 	var bi := track.idx(bd)
 	var bpnt := track.point_at(bd)
 	var bal := Node3D.new()

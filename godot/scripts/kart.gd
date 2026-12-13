@@ -107,6 +107,7 @@ var glide := false       # bat wings out after the Big Leap: a slower fall and a
 var glide_rings := 0     # air rings flown through on this glide (boost on landing)
 var steer_in := 0.0
 var glide_speed := 0.0
+var vis_xf := Transform3D.IDENTITY # how the kart is drawn (turned over in the upside-down gallery)
 var ai_drift := 0.0      # computer/helper drift bookkeeping
 var ai_drift_bad := 0.0
 var branch = null        # Track of the shortcut this kart is on (null = main road)
@@ -374,6 +375,7 @@ func follow_ground(main: Track, dt: float) -> void:
 	var g_lat: float = b_lat if branch != null else track_lateral
 	var g_idx: int = b_index if branch != null else track_index
 	var g := track.ground_at(g_dist, g_lat)
+	if branch == null and main.has_meta("lane_raise"): g += main.get_meta("lane_raise").call(g_dist, g_lat) # the hall's staircase
 	var hole := not is_finite(g)
 	if hole: g = track.center_y(g_dist)
 	var gv := (g - ground_y) / dt if ground_ok else 0.0
@@ -458,6 +460,20 @@ func _wall_bounce(nx: float, nz: float) -> void:
 		if vn > 5:
 			speed *= 0.85
 			events.append("bonk")
+
+# A wall along the road at a set sideways offset (the secret bookcases, the staircase banister): put the kart
+# back at `to` and bounce off it like off the road's own walls. sgn = which side the wall is on (-1 left, +1 right).
+func push_off_line(track: Track, d: float, to: float, sgn: float) -> void:
+	var p := track.point_at(d, to)
+	x = p.x; z = p.z
+	track_lateral = to
+	var i := track.idx(d)
+	var nx: float = -track.tz[i] * sgn
+	var nz: float = track.tx[i] * sgn
+	_wall_bounce(nx, nz)
+	var along := atan2(track.tx[i], track.tz[i])
+	var dh := wrapf(along - heading, -PI, PI)
+	if abs(dh) < PI / 2: heading += dh * 0.15
 
 # On a shortcut branch: the branch's own fences and mud, and progress counted along the main road.
 var branch_info: Dictionary = {} # {from, to, open_side_until, open_side_after} from the shortcut

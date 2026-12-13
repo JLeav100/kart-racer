@@ -1248,6 +1248,20 @@ func step_race(dt: float) -> void:
 				var sk: Dictionary = k.skill if not k.skill.is_empty() else AI.SKILLS.pup
 				k.speed_scale = k.base_scale * clampf(1.0 - ahead * 0.0011, sk.catch[0], sk.catch[1])
 		if k.is_human and k.branch == null and (k.assist or test.has("assistbots")): _helper_safety(k, ctl)
+		if test.has("lanebot") and k == humans[0] and k.branch == null:
+			# test driver for the side routes: --lanebot=stairs drives up the staircase, =secret opens the bookcase door
+			var d: float = k.track_dist
+			var w: float = track.wo[track.idx(d)]
+			var want = null
+			if test.lanebot == "stairs" and d > 320 and d < 400: want = -(w + 3.0)
+			if test.lanebot == "secret":
+				if d > 400 and d < 454: want = -(w + 0.5)
+				elif d >= 454 and d < 506: want = -(w + 2.8)
+			if ((d > 396 and d < 432) or (test.lanebot == "secret" and d > 440 and d < 520)) and test.lanebot != "" and int(race_time * 16) != int((race_time - dt) * 16): print("LANE d=%.1f lat=%.2f wo=%.1f y=%.2f gy=%.2f sp=%.1f boost=%.2f" % [d, k.track_lateral, w, k.y, k.ground_y, k.speed, k.boost_time])
+			if want != null:
+				ctl.steer = AI.steer_toward(k, track, want, 6.0 + k.speed * 0.25)
+				ctl.gas = 1.0; ctl.brake = 0.0; ctl.drift = false
+				if int(race_time * 8) != int((race_time - dt) * 8): print("LANE d=%.1f lat=%.2f wo=%.1f y=%.2f gy=%.2f sp=%.1f" % [d, k.track_lateral, w, k.y, k.ground_y, k.speed])
 		elif not k.is_human and k.branch == null: _cpu_dodge(k, ctl)
 		if can_drive and k.item != null and not k.finished and k.branch == null:
 			var wants: bool
@@ -1978,6 +1992,11 @@ func update_pause() -> void:
 			return
 
 # ======================= cameras =======================
+# how a kart is drawn: turned over with the upside-down gallery on the final lap (not in the secret passage)
+func _set_vis(k: Kart) -> void:
+	var inside: bool = k.branch == null and abs(k.track_lateral) < track.wo[track.idx(k.track_dist)] + 0.5 and not fx.is_carried(k)
+	k.vis_xf = track.flip_xf(k.track_dist) if inside else Transform3D.IDENTITY
+
 func update_cam(i: int, k: Kart, dt: float) -> void:
 	if i == 0 and has_meta("free_cam"): return
 	var v: Dictionary = views[i]
@@ -2007,6 +2026,7 @@ func update_cam(i: int, k: Kart, dt: float) -> void:
 	var target_fov: float = 68 + max(0.0, k.speed) * 0.18 + (8.0 if k.boost_time > 0 else 0.0)
 	v.fov += (target_fov - v.fov) * min(1.0, 4 * dt)
 	cam.fov = v.fov
+	if k.vis_xf != Transform3D.IDENTITY: cam.global_transform = k.vis_xf * cam.global_transform
 	_apply_ambience(i, k)
 
 func _apply_ambience(i: int, k) -> void:
@@ -2048,7 +2068,9 @@ func _process(delta: float) -> void:
 		if state == "results": update_results(dt)
 	if state == "lobby": return
 	if not paused:
-		for k in karts: k.model.sync(k, dt, time)
+		for k in karts:
+			_set_vis(k)
+			k.model.sync(k, dt, time)
 		for i in humans.size(): update_cam(i, humans[i], dt)
 		fx.animate(dt, time, race_time, humans, karts)
 		items.animate(dt, time)
@@ -2167,7 +2189,9 @@ func _run_autotest() -> void:
 					k.speed = 20
 				for n in 90:
 					step_race(STEP)
-					for k in karts: k.model.sync(k, STEP, time)
+					for k in karts:
+						_set_vis(k)
+						k.model.sync(k, STEP, time)
 					for i in humans.size(): update_cam(i, humans[i], STEP if n > 0 else 1.0)
 				fx.animate(0.016, time, race_time, humans, karts)
 				await get_tree().process_frame

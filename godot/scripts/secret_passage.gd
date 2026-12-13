@@ -6,11 +6,11 @@
 class_name SecretPassage
 extends RefCounted
 
-const FROM := 458.0        # bookcase wall (left side) from..to, meters along the track
+const FROM := 450.0        # bookcase wall (left side) from..to, meters along the track
 const TO := 512.0
-const DOOR := [462.0, 469.0] # the bookcase that swings open (hinged at its far end)
-const EXIT := [503.0, 510.0] # the open archway back into the gallery
-const LEVER := 459.5       # the brighter candle (bump the wall here to open the door)
+const DOOR := [455.0, 467.0] # the bookcase that swings open (hinged at its far end)
+const EXIT := [502.0, 511.5] # the open archway back into the gallery
+const LEVER := 451.8       # the brighter candle (bump the wall here to open the door)
 const WIDE := 5.6          # passage width behind the bookcases
 const OPEN_FOR := 6.0
 const PAD := 488.0         # boost plank inside
@@ -51,21 +51,23 @@ func step(race) -> void:
 	var t: float = race.race_time
 	for k in race.karts:
 		if k.branch != null or race.fx.is_carried(k): continue
-		var d: float = k.track_dist
+		var pr := track.project(k.x, k.z, k.track_index) # (fresh: the kart has just moved)
+		var d: float = pr.dist
 		if d < FROM - 4 or d > TO + 4:
 			if k.has_meta("bc_side"): k.remove_meta("bc_side")
 			continue
 		var w := wo(d)
 		var r: float = k.stats.radius
-		var lat: float = k.track_lateral
+		var lat: float = pr.lateral
 		# bump the glowing candle: the bookcase opens
-		if abs(d - LEVER) < 2.5 and lat < -(w - r - 0.35) and t > open_until - OPEN_FOR + 1.0:
+		# (anywhere from the candle to the end of the door bookcase: bump it and it gives way)
+		if not track.flip_on and d > LEVER - 2.5 and d < DOOR[1] - 1.0 and lat < -(w - r - 0.35) and t > open_until - OPEN_FOR + 1.0:
 			if t > open_until: k.events.append("secret")
 			open_until = t + OPEN_FOR
 		var side: float = k.get_meta("bc_side", 1.0) # 1 = in the gallery, -1 = behind the bookcases
-		var opening := _in(d, EXIT) or (_in(d, DOOR) and door_amount > 0.7) or d < FROM or d > TO
+		var opening := _in(d, EXIT) or (_in(d, DOOR) and is_open(t) and not track.flip_on) or d < FROM or d > TO
 		if opening:
-			k.set_meta("bc_side", 1.0 if lat > -w else -1.0)
+			k.set_meta("bc_side", 1.0 if lat > -w + 0.6 else -1.0)
 			continue
 		# the bookcase wall sits on the gallery's edge line (-wo); keep each kart on its own side of it
 		var lim_room := -(w - r)
@@ -74,18 +76,13 @@ func step(race) -> void:
 		if side > 0 and lat < lim_room: push = lim_room
 		elif side < 0 and lat > lim_pass: push = lim_pass
 		if push != null:
-			var p := track.point_at(d, push)
-			k.x = p.x; k.z = p.z
-			k.track_lateral = push
-			k.lat = 0.0
-			if abs(lat - push) > 0.3:
-				k.speed *= 0.97
+			k.push_off_line(track, d, push, -1.0 if side > 0 else 1.0)
 		# boost plank
 		if side < 0 and abs(d - PAD) < 2.5 and k.boost_time < 0.6:
 			k.give_boost(1.0)
 
 func is_open(t: float) -> bool:
-	return t < open_until
+	return t < open_until or OS.get_environment("SECRET_OPEN") != "" # (test hook for screenshots)
 
 # ---------------------------------------------------------------- looks
 func _build(b: TrackBuilder) -> void:
@@ -236,8 +233,8 @@ func _bookcase(length: float, h: float, seed_n: int) -> Node3D:
 	return n
 
 func animate(dt: float, time: float, race_time: float) -> void:
-	var want := 1.0 if is_open(race_time) else 0.0
-	door_amount = move_toward(door_amount, want, dt * (2.2 if want > 0 else 1.2))
+	var want := 1.0 if is_open(race_time) and not track.flip_on else 0.0
+	door_amount = move_toward(door_amount, want, dt * (4.0 if want > 0 else 1.2))
 	# swing into the passage (to the left of the road = local +x)
 	if door_pivot != null: door_pivot.rotation.y = track.point_at(DOOR[1]).heading - door_amount * 1.35
 	if lever_light != null:

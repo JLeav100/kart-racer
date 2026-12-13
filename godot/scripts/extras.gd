@@ -20,19 +20,21 @@ const DATA = {
 			open_until = 55.0, open_last = 45.0, # Y-junctions: the side facing the main road is open
 			door_cycle = 4.0, door_open = 2.6, door_closing = 0.4, # then closed for the rest of the cycle
 		},
+		high_road = true, # the drivable staircase in the Entrance Hall (high_road.gd)
 		secret = true, # the secret bookcase door in the Peekaboo Gallery (secret_passage.gd)
 		wallGaps = [{from = 1294.0, to = 1336.0, side = -1.0}, {from = 1577.0, to = 1617.0, side = -1.0}],
 		# candy lines: {at, lateral, n, gap} on the main road, or {branch = true, at = branch meters}
 		candy = [
 			{at = 182.0, lateral = 0.0, n = 5, gap = 3.5},
 			{at = 362.0, lateral = -4.0, n = 5, gap = 3.5},
-			{at = 452.0, lateral = 3.0, n = 4, gap = 3.5},
+			{at = 416.0, lateral = 3.0, n = 4, gap = 3.5},
 			{at = 604.0, lateral = -5.0, n = 5, gap = 3.5},
 			{at = 938.0, lateral = 4.0, n = 4, gap = 3.5},
 			{at = 1236.0, lateral = -4.5, n = 6, gap = 3.6},
 			{at = 1677.0, lateral = 5.0, n = 4, gap = 3.5},
 			{branch = true, at = 96.0, lateral = 0.0, n = 7, gap = 4.5},
-			{at = 472.0, lateral = -10.0, n = 6, gap = 2.6, secret = true}, # inside the secret passage
+			{at = 472.0, lateral = -10.0, n = 6, gap = 2.6, secret = true},
+			{at = 362.0, lateral = 0.0, n = 8, gap = 4.0, stairs = true}, # up the staircase and along the landing # inside the secret passage
 		],
 	},
 }
@@ -51,6 +53,7 @@ var candy_mm: Array = [] # MultiMeshInstance3D parts
 var told := {}
 var crypt_flames: Array = []
 var secret: SecretPassage = null
+var high_road: HighRoad = null
 
 # Add the extras' zones to the track definition before the track is built.
 static func prepare(def: Dictionary) -> void:
@@ -59,6 +62,7 @@ static func prepare(def: Dictionary) -> void:
 	var gaps: Array = def.get("wallGaps", []).duplicate()
 	gaps.append_array(d.get("wallGaps", []))
 	if d.get("secret", false): gaps.append(SecretPassage.wall_gap())
+	if d.get("high_road", false): gaps.append(HighRoad.wall_gap())
 	def.wallGaps = gaps
 
 func _init(t: Track, r: Node3D, main_builder: TrackBuilder) -> void:
@@ -67,6 +71,7 @@ func _init(t: Track, r: Node3D, main_builder: TrackBuilder) -> void:
 	data = DATA.get(t.def.id, {})
 	if data.has("shortcut"): _build_shortcut(main_builder)
 	if data.get("secret", false): secret = SecretPassage.new(t, r, main_builder)
+	if data.get("high_road", false): high_road = HighRoad.new(t, r, main_builder)
 	_build_candy()
 
 # ======================================================================
@@ -475,11 +480,13 @@ func step(dt: float, race) -> void:
 	# lap changes
 	if sc != null and sealed and lead_lap >= 2:
 		sealed = false
+	track.flip_on = (lead_lap >= laps and laps > 1) or OS.get_environment("FLIP_ON") != "" # (test hook)
 	if lead_lap >= laps and not told.has("midnight"):
 		told.midnight = true
 		race.fx.hazard_speed = 1.35
 	_step_candy(dt, race)
 	if secret != null: secret.step(race)
+	if high_road != null: high_road.step(race)
 	if sc == null: return
 	var br: Track = sc.track
 	var s: Dictionary = sc.def
@@ -592,6 +599,9 @@ func _build_candy() -> void:
 			if line.get("branch", false):
 				if sc == null: continue
 				p = sc.track.point_at(d, line.lateral)
+			elif line.get("stairs", false):
+				p = track.point_at(d, -(track.wo[track.idx(d)] + HighRoad.WIDE / 2))
+				p.y = track.center_y(d) + HighRoad.raise_at(d)
 			elif line.get("secret", false):
 				p = track.point_at(d, -(track.wo[track.idx(d)] + SecretPassage.WIDE / 2))
 			else:

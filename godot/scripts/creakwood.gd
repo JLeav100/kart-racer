@@ -40,6 +40,8 @@ static func definition() -> Dictionary:
 		],
 		bank = [{from = 529.0, to = 811.0, deg = 6.0}, {from = 1035.0, to = 1082.0, deg = 10.0}, {from = 1300.0, to = 1607.0, deg = 6.0}],
 		rocking = {from = 818.0, to = 862.0, deg = 8.0, period = 6.0},
+		# final lap: the Peekaboo Gallery turns upside down and you race along its ceiling
+		flip = {from = 438.0, to = 526.0, ramp = 12.0, h = 7.0},
 		# The Big Leap: only a boosted kart (boost pad, drift sparks or a rocket) glides far enough to land past 1015.
 		gaps = [{from = 963.0, to = 1015.0, respawnAt = 1020.0}],
 		ramps = [{at = 962.0, vy = 4.5, glide = true}],
@@ -47,15 +49,16 @@ static func definition() -> Dictionary:
 		noBrake = [{from = 935.0, to = 963.0}],
 		safeBands = [
 			{from = 135.0, to = 300.0, half = 2.4, c = 0.0},
-			{from = 928.0, to = 962.0, half = 1.8, c = 0.0}, # line up on the boost pad before the Big Leap
 			{from = 352.0, to = 424.0, half = 2.9, c = 0.0},
 			{from = 1205.0, to = 1295.0, half = 2.5, c = [[1208, 0], [1222, 3], [1249, 3], [1255, -3], [1286, -3], [1295, 0]]},
+			{from = 928.0, to = 962.0, half = 1.8, c = 0.0}, # line up on the boost pad before the Big Leap (kept last: ManorDecor uses safeBands[1])
 		],
 		boostPads = [
-			{at = 250.0, lateral = 0.0}, {at = 398.0, lateral = 0.0}, {at = 600.0, lateral = -4.0}, {at = 720.0, lateral = -4.0},
+			{at = 250.0, lateral = 0.0}, {at = 398.0, lateral = 0.0}, {at = 421.0, lateral = -8.8}, # (421: where the staircase jump lands)
+			 {at = 600.0, lateral = -4.0}, {at = 720.0, lateral = -4.0},
 			{at = 948.0, lateral = 0.0}, {at = 1075.0, lateral = -3.0}, {at = 1727.0, lateral = 0.0},
 		],
-		itemRows = [200.0, 470.0, 690.0, 1035.0, 1657.0],
+		itemRows = [200.0, 434.0, 690.0, 1035.0, 1657.0],
 		wisps = [{at = 1420.0, lateral = -4.0}, {at = 1426.0, lateral = -4.0}, {at = 1432.0, lateral = -4.0}, {at = 1438.0, lateral = -4.0}, {at = 1444.0, lateral = -4.0}],
 		hazards = [
 			{name = "pumpkin", type = "hopper", r = 1.6, slow = 0.75, push = 3.0, spin = true, period = 1.6, height = 2.8, solidBelow = 0.9, wave = {r = 6.5, time = 0.8}, # wave leaves a clear lane on the far side of the road
@@ -545,7 +548,7 @@ static func set_pieces(b: TrackBuilder) -> Array:
 		g.add_child(gl)
 		g.rotation.y = face_in(inner, s)
 		root.add_child(g)
-		ghosts.append({g = g, gl = gl, d = dd, inner = inner, outer = outer, y = track.py[i] + 2.2, ph = k * 0.9, moaned = false})
+		ghosts.append({g = g, gl = gl, d = dd, inner = inner, outer = outer, y = track.py[i] + 2.2, ph = k * 0.9, moaned = false, yaw = g.rotation.y})
 	var GH_CYCLE := 3.6
 	pieces.append(func(ctx):
 		for gh in ghosts:
@@ -574,8 +577,8 @@ static func set_pieces(b: TrackBuilder) -> Array:
 			gh.gl.light_energy = gl_e
 			var wob: float = sin(ctx.time * 18.0) * 0.12 if (u > 1.8 and u < 2.5) else 0.0
 			var pos := Vector3(gh.outer.x + (gh.inner.x - gh.outer.x) * out, gh.y + sin(ctx.time * 3 + gh.ph) * 0.2, gh.outer.z + (gh.inner.z - gh.outer.z) * out)
-			gh.g.position = pos
-			gh.g.rotation.z = wob
+			# (turned over with the room on the final lap)
+			gh.g.transform = track.flip_xf(gh.d) * Transform3D(Basis.from_euler(Vector3(0, gh.yaw, wob)), pos)
 			if out < 0.55: continue
 			for k in ctx.karts:
 				var dx: float = k.x - pos.x
