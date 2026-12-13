@@ -267,7 +267,7 @@ func voice_for_events(k) -> void:
 	for e in k.events:
 		if e.begins_with("hit:") or e in ["slip", "stomp", "lassoed", "swapped"]: cue = "hit"; break
 		if cue != "item" and (e.begins_with("use:") or e in ["lasso", "swap"]): cue = "item"
-		elif cue == "" and e == "boost" and k.boost_time >= 1.4: cue = "boost" # rocket starts, rocket items, the biggest drift boosts
+		elif cue == "" and e == "boost" and (k.boost_tier >= 3 or (k.boost_tier == 0 and k.boost_time >= 1.4)): cue = "boost" # rocket starts, rocket items, the biggest drift boosts
 		elif e == "rescue": voice("start", k, "batsy") # Batsy squeaks as she scoops you up
 	if "use:bat" in k.events: voice("item", k, "batsy")
 	if cue != "": voice(cue, k)

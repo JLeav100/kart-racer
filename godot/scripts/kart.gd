@@ -339,6 +339,11 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		# like a real kart drift. Small (a few degrees), so it reads as a slide, not a shove off the road.
 		var slide: float = -drift_dir * abs_s * 0.07 * clampf(abs(drift_trn) / (DRIFT_MID * st.turn * st.drift), 0.5, 1.4)
 		lat += (slide - lat) * min(1.0, 6.0 * dt)
+		if glide and y > 0.1:
+			# gliding over the Big Leap: a drift held off the lip keeps its sparks but flies straight,
+			# so it can't carry the kart sideways past the air rings or the landing
+			trn = 0.0
+			lat *= exp(-st.grip * dt)
 	else:
 		trn = ctl.steer * turn_rate_for(st, speed)
 		lat *= exp(-st.grip * dt)
