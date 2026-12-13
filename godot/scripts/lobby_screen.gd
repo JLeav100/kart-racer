@@ -353,7 +353,7 @@ func _choice_row(parent: Control, r: int, pc: Color) -> Dictionary:
 	vb.add_theme_constant_override("separation", int(-em * 0.12))
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(vb)
-	row.cap = Hud.label(ROW_NAMES[r], int(em * 0.6), Color(1, 1, 1, 0.55), false, 0)
+	row.cap = Hud.label(ROW_NAMES[r], int(em * 0.62), Color(1, 1, 1, 0.92), false, 3)
 	row.cap.clip_text = true
 	row.cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(row.cap)
