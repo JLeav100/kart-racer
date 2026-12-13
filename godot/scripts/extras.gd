@@ -511,6 +511,7 @@ func step(dt: float, race) -> void:
 			k.branch_info = info()
 			k.b_index = bp.index; k.b_dist = bp.dist; k.b_lat = bp.lateral
 			k.events.append("shortcut")
+			if OS.get_cmdline_user_args().has("--leaplog"): print("ENTER %s human=%s lap=%d" % [k.name, k.is_human, k.lap])
 		else:
 			# the plank trail: off the edge is the bog
 			if s.has("plank_half") and k.y < 0.4 and k.b_dist > s.bridge[0] and k.b_dist < s.bridge[1] \
@@ -587,6 +588,27 @@ func ai_control(k: Kart, race_time: float):
 	var desired := atan2(tgt.x - k.x, tgt.z - k.z)
 	var steer := clampf(-wrapf(desired - k.heading, -PI, PI) * 2.4, -1, 1)
 	return {steer = steer, gas = 1.0, brake = 0.0, drift = false, item = false}
+
+# Helper (driving assist) riders: the helper keeps them on the main road, so it takes the shortcut only when
+# the player asks for it by pushing the stick toward the fork as it comes up. Then it steers them in, and once on
+# the branch ai_control drives the plank trail for them. Returns null when the helper should drive as usual.
+func helper_control(k: Kart, raw: Dictionary):
+	if sc == null or k.branch != null or sealed: return null
+	var br: Track = sc.track
+	var s: Dictionary = sc.def
+	if not track.in_range(k.track_dist, s.from - 45, s.from + 45): return null
+	var key := "helper_sc%d" % k.lap
+	if raw.steer * s.side > 0.45 and track.in_range(k.track_dist, s.from - 45, s.from + 30): k.set_meta(key, true)
+	if not k.get_meta(key, false): return null
+	if raw.steer * s.side < -0.45: k.set_meta(key, false); return null # changed their mind
+	if not track.in_range(k.track_dist, s.from - 8, s.from + 45): return null
+	var bp := br.project(k.x, k.z)
+	var look: float = 8 + max(0.0, k.speed) * 0.35
+	var tgt := br.point_at(clampf(bp.dist + look, 6, 60), 0)
+	var desired := atan2(tgt.x - k.x, tgt.z - k.z)
+	var steer := clampf(-wrapf(desired - k.heading, -PI, PI) * 2.4, -1, 1)
+	var gas := 1.0 if raw.brake < 0.1 else 0.0
+	return {steer = steer, gas = gas, brake = raw.brake, drift = false, item = raw.item}
 
 # ======================================================================
 # Candy

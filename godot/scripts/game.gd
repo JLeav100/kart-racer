@@ -1233,12 +1233,18 @@ func step_race(dt: float) -> void:
 			ctl = sc_ctl
 			if not test.has("assistbots") and not input.dropped(k.device_id): ctl.item = input.state(k.device_id).item
 		elif k.is_human and not k.finished and test.has("assistbots"):
-			ctl = AI.assist_control(k, track, {steer = 0.0, gas = 1.0, brake = 0.0, drift = test.has("holddrift"), item = false})
+			var r0 := {steer = 0.0, gas = 1.0, brake = 0.0, drift = test.has("holddrift"), item = false}
+			if test.has("helpershort"): r0.steer = -1.0 if track.in_range(k.track_dist, 1250.0, 1300.0) else 0.0
+			var hc0 = extras.helper_control(k, r0) if test.has("helpershort") else null
+			ctl = hc0 if hc0 != null else AI.assist_control(k, track, r0)
 		elif k.is_human and not k.finished and not test.has("botplayers") and not input.dropped(k.device_id):
 			var raw := input.state(k.device_id)
 			var r := {steer = raw.steer, gas = raw.gas_amt, brake = raw.brake_amt, drift = raw.drift, item = raw.item}
 			k.aim = raw.aim_y if abs(raw.aim_y) > 0.5 else 0.0
-			ctl = AI.assist_control(k, track, r) if k.assist else r
+			ctl = r
+			if k.assist:
+				var hc = extras.helper_control(k, r)
+				ctl = hc if hc != null else AI.assist_control(k, track, r)
 		else:
 			ctl = AI.cpu_control(k, track, race_time, dt) if sc_ctl == null else sc_ctl
 			if not k.is_human:
