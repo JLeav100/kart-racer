@@ -1282,6 +1282,7 @@ func step_race(dt: float) -> void:
 			k.finish_time = race_time
 			k.best_lap = min(k.best_lap, race_time - k.lap_start)
 			finish_order.append(k)
+			sfx.voice("win" if finish_order.size() <= 3 else "lose", k) # podium finishers cheer, the rest grumble
 			if k.is_human:
 				var first := finish_order.size() == 1
 				sfx.play("win" if first else "finish", k)
@@ -1515,6 +1516,9 @@ func collide_karts() -> void:
 				if imp > 3:
 					a.events.append("bump"); b.events.append("bump")
 
+func _say_go(k) -> void:
+	if state == "race": sfx.voice("start", k)
+
 func handle_events() -> void:
 	for k in karts:
 		if k.model != null:
@@ -1551,6 +1555,7 @@ func handle_events() -> void:
 		else:
 			# computer racers: players driving near them hear it
 			for e in k.events: sfx.kart_event(e, k)
+		sfx.voice_for_events(k) # the racer's own voice: ouch, an item throw, a big-boost whoop
 		k.events.clear()
 
 func update_hud(dt: float) -> void:
@@ -1562,6 +1567,8 @@ func update_hud(dt: float) -> void:
 	elif last_count > 0:
 		sfx.countdown(0)
 		last_count = 0
+		for k in humans: # each player's racer cheers at GO, a beat after the horn and not all at once
+			get_tree().create_timer(randf_range(0.25, 0.6)).timeout.connect(_say_go.bind(k))
 		sfx.play_music(track.def.get("music", "creakwood"))
 	# a T-rex warning thump for whoever it is chasing
 	var r = items.rex
@@ -2052,7 +2059,11 @@ func _process(delta: float) -> void:
 	if state == "lobby": return
 	if not paused:
 		RacerModel.race_clock = race_time # drivers crouch for the countdown and settle in after GO
-		for k in karts: k.model.sync(k, dt, time)
+		for k in karts:
+			k.model.sync(k, dt, time)
+			if k.model.voice_cue != "": # a cheer for passing someone or a slump for being passed: say it too
+				sfx.voice(k.model.voice_cue, k)
+				k.model.voice_cue = ""
 		for i in humans.size(): update_cam(i, humans[i], dt)
 		fx.animate(dt, time, race_time, humans, karts)
 		items.animate(dt, time)

@@ -215,6 +215,52 @@ func kart_event(e: String, k) -> void:
 		_:
 			if e.begins_with("use:"): use_item(e.substr(4), k)
 
+# ---------- racer voices ----------
+# What each racer says when something happens to them (Jordan's picks, 2026-12-13): audio/sfx/voice/<racer>-<moment>.ogg.
+# Moments: start (GO), boost (big boosts only), item, pass, hit, drop (lost a place), win (top 3), lose.
+# Batsy the rescue bat has its own set (batsy-*.ogg). Their own player hears it fully; other players nearby by distance.
+# One racer never talks over themselves: a short wait after each line (hits can cut in sooner).
+const VOICE_GAP = {"start": 2.0, "boost": 4.0, "item": 2.5, "pass": 3.0, "hit": 1.5, "drop": 3.0, "win": 0.0, "lose": 0.0}
+const VOICE_REACH := 24.0
+var _voice_next := {} # racer (or "batsy") -> time it may speak again
+var _voice_left := {} # racer -> the moment it is saying now and when it ends
+
+func voice(moment: String, k, who := "") -> void:
+	if paused or k == null: return
+	var id: String = who if who != "" else str(k.character.get("id", ""))
+	var s := _stream("voice/%s-%s.ogg" % [id, moment])
+	if s == null: return
+	var now := Time.get_ticks_msec() / 1000.0
+	var key = k if who == "" else who
+	var urgent: bool = moment in ["start", "hit", "win", "lose"]
+	if now < _voice_next.get(key, 0.0) and not (urgent and _voice_left.get(key, "") != moment): return
+	_voice_next[key] = now + max(VOICE_GAP.get(moment, 2.5), s.get_length())
+	_voice_left[key] = moment
+	var base: float = 0.95 * volume.sfx
+	if listeners.is_empty():
+		var bus := "P%d" % (slot_of[k] + 1) if slot_of.has(k) else "UI"
+		_fire(s, bus, base, 1.0, "voice:" + id)
+		return
+	for L in listeners:
+		var g := 1.0
+		if L.k != k:
+			var d: float = _pos(L.k).distance_to(_pos(k))
+			if d > VOICE_REACH: continue
+			g = _atten(d) * 0.5
+		if n_players > 1: g *= 0.85
+		_fire(s, L.bus, base * g, 1.0, "voice:" + id)
+
+# Which line a racer says for this frame's events: getting hit beats using an item beats a boost.
+func voice_for_events(k) -> void:
+	var cue := ""
+	for e in k.events:
+		if e.begins_with("hit:") or e in ["slip", "stomp", "lassoed", "swapped"]: cue = "hit"; break
+		if cue != "item" and (e.begins_with("use:") or e in ["lasso", "swap"]): cue = "item"
+		elif cue == "" and e == "boost" and k.boost_time >= 1.4: cue = "boost" # rocket starts, rocket items, the biggest drift boosts
+		elif e == "rescue": voice("start", k, "batsy") # Batsy squeaks as she scoops you up
+	if "use:bat" in k.events: voice("item", k, "batsy")
+	if cue != "": voice(cue, k)
+
 # the sound of using each item
 func use_item(id: String, k) -> void:
 	match id:
