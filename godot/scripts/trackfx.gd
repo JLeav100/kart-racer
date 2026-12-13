@@ -17,6 +17,7 @@ var base := {}
 var midnight := false
 var hazard_clock := 0.0 # hazard time; runs faster on the final lap ("the manor wakes up")
 var hazard_speed := 1.0
+var air_rings: Array = [] # glowing rings in the air over the Big Leap: {x, y, z, hit}
 
 func _init(t: Track, r: Node3D, set_pieces: Array) -> void:
 	track = t
@@ -62,6 +63,7 @@ func _init(t: Track, r: Node3D, set_pieces: Array) -> void:
 				ring.visible = false
 				root.add_child(ring)
 			hazards.append({group = g, item = it, obj = obj, warn = warn, ring = ring, bx = p.x, by = p.y, bz = p.z, heading = p.heading, state = {}})
+	_build_air_rings()
 	# the approved wisp art, as a glowing picture that always faces you
 	var wm := Creakwood.art_mat("res://textures/wisp.png", 0.7)
 	wm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
@@ -235,16 +237,34 @@ func step(dt: float, race_time: float, karts: Array) -> void:
 				var lip := track.point_at(r.at, 0)
 				k.heading = lip.heading
 				k.lat = 0
-				k.speed = max(k.speed, r.minSpeed)
+				# no free speed: how far you fly is up to how fast you hit the lip (the Big Leap needs a boost)
+				k.speed = max(k.speed, r.get("minSpeed", 0.0))
+				k.glide = r.get("glide", false)
+				k.glide_speed = k.speed
+				k.glide_rings = 0
+				for ring in air_rings: ring.hit.erase(k)
 				k.vy = r.vy
 				k.y = max(k.y, 0.06)
 				k.events.append("launch")
+				if OS.has_feature("debug") and OS.get_cmdline_user_args().has("--leaplog"): print("LEAP %s speed=%.1f boost=%.2f lat=%.1f" % [k.name, k.speed, k.boost_time, k.track_lateral])
 		k.ramp_prev = k.track_dist
 		# over a gap you fly straight
 		var wi := track.ring(k.track_index)
 		if track.gap[wi] and k.y > 0.1:
-			var dh := wrapf(atan2(track.tx[wi], track.tz[wi]) - k.heading, -PI, PI)
-			k.heading += dh * min(1.0, 12 * dt)
+			# with bat wings out the stick leans you a little left or right (to line up with the air rings)
+			var want: float = atan2(track.tx[wi], track.tz[wi]) + (-k.steer_in * 0.22 if k.glide else 0.0)
+			var dh := wrapf(want - k.heading, -PI, PI)
+			k.heading += dh * min(1.0, (5.0 if k.glide else 12.0) * dt)
+		if k.glide:
+			for ring in air_rings:
+				if ring.hit.has(k): continue
+				var dx: float = k.x - ring.x
+				var dz: float = k.z - ring.z
+				var dyr: float = k.ground_y + k.y + 0.8 - ring.y
+				if dx * dx + dz * dz < 3.2 * 3.2 and abs(dyr) < 2.6:
+					ring.hit[k] = true
+					k.glide_rings += 1
+					k.events.append("ring")
 		# wisps
 		for w in wisps:
 			if (k.x - w.x) ** 2 + (k.z - w.z) ** 2 < 2.2 * 2.2 and abs(k.ground_y + k.y - w.y) < 3:
@@ -260,6 +280,7 @@ func step(dt: float, race_time: float, karts: Array) -> void:
 		if k.y < -4:
 			var gz = track.zone_at(def.get("gaps"), k.track_dist)
 			rescue_at = gz.respawnAt if gz != null else lg
+			if gz != null: k.events.append("fall:gap")
 		elif k.branch == null and abs(k.track_lateral) > track.wall_limit(k.track_index, k.track_lateral) + 3:
 			rescue_at = lg
 		elif k.branch != null and abs(k.b_lat) > k.branch.wall_offset_at(k.b_index) + 3:
@@ -271,6 +292,48 @@ func step(dt: float, race_time: float, karts: Array) -> void:
 			rescue_at = lg + 4
 			k.stuck_time = 0
 		if rescue_at != null: start_carry(k, rescue_at)
+
+# Air rings over a gliding jump. Each ring sits on the flight path of a boosted kart (about 35 m/s off the lip),
+# shifted left or right, so you steer the bat wings through them; every ring adds to the boost when you land.
+func _build_air_rings() -> void:
+	var list: Array = def.get("airRings", [])
+	if list.is_empty() or def.get("ramps", []).is_empty(): return
+	var r: Dictionary = def.ramps[0]
+	var path := {}
+	var d: float = r.at
+	var y := track.center_y(r.at)
+	var vy: float = r.vy
+	var sp := 35.0
+	while d < r.at + 80.0:
+		d += sp * 0.01
+		vy -= (Kart.GLIDE_G if vy < 0 else 22.0) * 0.01
+		y += vy * 0.01
+		path[int(d)] = y
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.75, 0.45, 1.0)
+	mat.emission_enabled = true
+	mat.emission = Color(0.75, 0.45, 1.0)
+	mat.emission_energy_multiplier = 2.5
+	for a in list:
+		var at: float = a.at
+		var p := track.point_at(at, a.lateral)
+		var ry: float = path.get(int(at), track.center_y(at) + 3.0) + 0.6
+		var ring := MeshInstance3D.new()
+		var tor := TorusMesh.new()
+		tor.inner_radius = 2.6; tor.outer_radius = 3.1; tor.rings = 40; tor.ring_segments = 10
+		ring.mesh = tor
+		ring.material_override = mat
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.position = Vector3(p.x, ry, p.z)
+		ring.rotation = Vector3(PI / 2, p.heading, 0)
+		ring.rotation_order = EULER_ORDER_YXZ
+		root.add_child(ring)
+		var glow := OmniLight3D.new()
+		glow.light_color = mat.albedo_color; glow.light_energy = 1.5; glow.omni_range = 8.0
+		glow.position = ring.position
+		root.add_child(glow)
+		air_rings.append({x = p.x, y = ry, z = p.z, hit = {}, mesh = ring})
 
 func _build_bat() -> Node3D:
 	var g := Node3D.new()

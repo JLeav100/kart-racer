@@ -101,7 +101,7 @@ static func extras(b: TrackBuilder, rng: RandomNumberGenerator, is_clear: Callab
 	var wood := TrackBuilder.lit(Color("#4a3a2c"), {roughness = 0.95})
 	var post_ts := []
 	var rail_ts := []
-	for run in [[20.0, 120.0, 1.0], [1505.0, 1690.0, -1.0], [1520.0, 1680.0, 1.0], [200.0, 280.0, -1.0], [1200.0, 1290.0, 1.0]]:
+	for run in [[20.0, 120.0, 1.0], [1622.0, 1807.0, -1.0], [1637.0, 1797.0, 1.0], [200.0, 280.0, -1.0], [1200.0, 1290.0, 1.0]]:
 		var d: float = run[0]
 		var side: float = run[2]
 		var post_n := 0
@@ -157,7 +157,7 @@ static func extras(b: TrackBuilder, rng: RandomNumberGenerator, is_clear: Callab
 		var d := rng.randf() * track.length
 		var i := track.idx(d)
 		if track.py[i] > 0.6 or track.indoor[i]: continue
-		var heavy := track.in_range(d, 1190.0, 1500.0)
+		var heavy := track.in_range(d, 1190.0, 1617.0)
 		if not heavy and rng.randf() < 0.55: continue
 		var side := -1.0 if rng.randf() < 0.5 else 1.0
 		var p := track.point_at(d, side * (track.wo[i] + 3.0 + rng.randf() * 22.0))

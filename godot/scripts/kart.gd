@@ -17,6 +17,7 @@ const DRIFT_TIERS = [
 const HIGH_SPEED_FADE := 0.58
 const CANDY_MAX := 10
 const CANDY_SPEED := 0.004 # top speed +0.4% per candy
+const GLIDE_G := 9.0 # falling with bat wings out (normal gravity is 22)
 const HOP_VY := 4.4 # hop takeoff speed (gravity is 22): about 0.4 s in the air, 0.44 m high
 const NO_INPUT = {steer = 0.0, gas = 0.0, brake = 0.0, drift = false, item = false}
 
@@ -102,6 +103,10 @@ var rival = null         # a computer rival chases this kart (the player it pick
 var draft_time := 0.0    # time spent in someone's slipstream
 var gas_since = null     # race time the gas went down during the countdown (rocket start)
 var candy := 0
+var glide := false       # bat wings out after the Big Leap: a slower fall and a little steering
+var glide_rings := 0     # air rings flown through on this glide (boost on landing)
+var steer_in := 0.0
+var glide_speed := 0.0
 var ai_drift := 0.0      # computer/helper drift bookkeeping
 var ai_drift_bad := 0.0
 var branch = null        # Track of the shortcut this kart is on (null = main road)
@@ -235,6 +240,7 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	var shielded := shield_time > 0 or bolt_time > 0
 	var slowed_by_grass := offroad and not boosting and not shielded
 	gas_in = ctl.gas
+	steer_in = ctl.steer
 
 	var top: float = top_speed()
 	if slowed_by_grass: top *= st.offroad
@@ -258,6 +264,8 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	if gas <= 0.05 and brake <= 0.05 and not boosting:
 		speed -= sign(speed) * min(abs(speed), 7 * dt)
 	if speed > top: speed = max(top, speed - (35.0 if slowed_by_grass else 16.0) * dt)
+	# gliding on bat wings: you keep the speed you launched with (it decides whether you clear the Big Leap)
+	if glide and y > 0.1: speed = glide_speed
 
 	# --- hop & drift ---
 	var grounded := y <= 0.0001
@@ -370,7 +378,7 @@ func follow_ground(main: Track, dt: float) -> void:
 	if hole: g = track.center_y(g_dist)
 	var gv := (g - ground_y) / dt if ground_ok else 0.0
 	var ab := ground_y + y + vy * dt
-	vy -= 22 * dt
+	vy -= (GLIDE_G if glide and vy < 0 else 22.0) * dt
 	ground_y = g; ground_ok = true
 	y = ab - g
 	if not hole and y <= 0.05 and y > -2.5 and vy <= gv + 0.5:
@@ -379,6 +387,10 @@ func follow_ground(main: Track, dt: float) -> void:
 		y = 0
 		vy = clampf(gv, -15, 15)
 		air_time = 0
+		if glide:
+			glide = false
+			if glide_rings > 0: give_boost(0.5 + 0.4 * glide_rings)
+			glide_rings = 0
 	else:
 		air_time += dt
 	var i := track.ring(g_idx)
@@ -453,7 +465,10 @@ func _collide_branch(main: Track) -> void:
 	var lim: float = br.wall_offset_at(p.index) - stats.radius
 	# in the Y-junctions the side facing the main road is open
 	var open_side: bool = plat > 0 and (p.dist < branch_info.get("open_until", 0.0) or p.dist > br.length - branch_info.get("open_last", 0.0))
-	if abs(plat) > lim and not open_side:
+	# the plank trail over the bog has no rails: drive off it and you fall in (see TrackExtras.step)
+	var bridge = branch_info.get("bridge", null)
+	var on_planks: bool = bridge != null and p.dist > bridge[0] and p.dist < bridge[1]
+	if abs(plat) > lim and not open_side and not on_planks:
 		var sgn := signf(plat)
 		var ov: float = abs(plat) - lim
 		var nx: float = -p.tz * sgn

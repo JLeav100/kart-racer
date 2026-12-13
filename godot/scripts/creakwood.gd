@@ -21,7 +21,7 @@ static func definition() -> Dictionary:
 			[-80, 212, 18, 14], [-71.2, 233.2, 19.5, 14], [-50, 242, 21, 14],
 			[-20, 243, 21, 14], [5, 240, 21, 14], [30, 225, 21, 14], [38, 200, 21, 12], [38, 175, 21, 12], [38, 160, 21.5, 12],
 			[40, 140, 17, 16], [55, 105, 15.5, 16], [65, 70, 13.5, 16], [55, 35, 11, 16], [45, 5, 9.5, 16], [42, -25, 8.5, 16],
-			[30, -65, 4, 16], [-5, -108, 0, 16], [-45, -122, 0, 16], [-85, -152, 0, 16], [-135, -155, 0, 16], [-172, -118, 0, 16],
+			[30, -65, 4, 16], [-5, -108, 0, 16], [-45, -122, 0, 16], [-90, -196, 0, 16], [-146, -206, 0, 16], [-212, -132, 0, 16], # Wisp Bog: a wide loop, so the Mausoleum Run is worth the risk
 			[-176, -65, 0, 16], [-140, -18, 0, 16], [-90, -2, 0, 16], [-40, 0, 0, 16],
 		],
 		# the rooms are a little wider than the road: a low rail is the edge for the karts, and the furniture
@@ -38,22 +38,25 @@ static func definition() -> Dictionary:
 			{from = 1105.0, to = 1155.0, style = "bridge"}, {from = 1155.0, to = 1200.0, style = "banister"},
 			{from = 1203.0, to = 1298.0, style = "graveyard"},
 		],
-		bank = [{from = 529.0, to = 811.0, deg = 6.0}, {from = 1035.0, to = 1082.0, deg = 10.0}, {from = 1300.0, to = 1490.0, deg = 6.0}],
+		bank = [{from = 529.0, to = 811.0, deg = 6.0}, {from = 1035.0, to = 1082.0, deg = 10.0}, {from = 1300.0, to = 1607.0, deg = 6.0}],
 		rocking = {from = 818.0, to = 862.0, deg = 8.0, period = 6.0},
-		gaps = [{from = 963.0, to = 979.0, respawnAt = 992.0}],
-		ramps = [{at = 962.0, minSpeed = 25.0, vy = 4.5}],
+		# The Big Leap: only a boosted kart (boost pad, drift sparks or a rocket) glides far enough to land past 1015.
+		gaps = [{from = 963.0, to = 1015.0, respawnAt = 1020.0}],
+		ramps = [{at = 962.0, vy = 4.5, glide = true}],
+		airRings = [{at = 978.0, lateral = -4.0}, {at = 992.0, lateral = 4.0}, {at = 1005.0, lateral = -2.0}],
 		noBrake = [{from = 935.0, to = 963.0}],
 		safeBands = [
 			{from = 135.0, to = 300.0, half = 2.4, c = 0.0},
+			{from = 928.0, to = 962.0, half = 1.8, c = 0.0}, # line up on the boost pad before the Big Leap
 			{from = 352.0, to = 424.0, half = 2.9, c = 0.0},
 			{from = 1205.0, to = 1295.0, half = 2.5, c = [[1208, 0], [1222, 3], [1249, 3], [1255, -3], [1286, -3], [1295, 0]]},
 		],
 		boostPads = [
 			{at = 250.0, lateral = 0.0}, {at = 398.0, lateral = 0.0}, {at = 600.0, lateral = -4.0}, {at = 720.0, lateral = -4.0},
-			{at = 948.0, lateral = 0.0}, {at = 1075.0, lateral = -3.0}, {at = 1610.0, lateral = 0.0},
+			{at = 948.0, lateral = 0.0}, {at = 1075.0, lateral = -3.0}, {at = 1727.0, lateral = 0.0},
 		],
-		itemRows = [200.0, 470.0, 690.0, 1010.0, 1540.0],
-		wisps = [{at = 1380.0, lateral = -4.0}, {at = 1386.0, lateral = -4.0}, {at = 1392.0, lateral = -4.0}, {at = 1398.0, lateral = -4.0}, {at = 1404.0, lateral = -4.0}],
+		itemRows = [200.0, 470.0, 690.0, 1035.0, 1657.0],
+		wisps = [{at = 1420.0, lateral = -4.0}, {at = 1426.0, lateral = -4.0}, {at = 1432.0, lateral = -4.0}, {at = 1438.0, lateral = -4.0}, {at = 1444.0, lateral = -4.0}],
 		hazards = [
 			{name = "pumpkin", type = "hopper", r = 1.6, slow = 0.75, push = 3.0, spin = true, period = 1.6, height = 2.8, solidBelow = 0.9, wave = {r = 6.5, time = 0.8}, # wave leaves a clear lane on the far side of the road
 				items = _items([[150, 5.5], [172, -5.5], [222, 5.5], [240, -5.5], [268, 5.5], [290, -5.5]], "hopper")},
@@ -68,7 +71,7 @@ static func definition() -> Dictionary:
 			{from = 529.0, to = 812.0, fog = "#2a2030", near = 50.0, far = 220.0, sky = "#ffcf8a", ground = "#2a1c14", i = 1.3},
 			{from = 812.0, to = 895.0, fog = "#120c0a", near = 25.0, far = 120.0, sky = "#9aa0c8", ground = "#1a120c", i = 0.8},
 			{from = 895.0, to = 1198.0, fog = "#2c3268", near = 120.0, far = 520.0, sky = "#a8b4ff", ground = "#262a40", i = 1.7},
-			{from = 1198.0, to = 1500.0, fog = "#1e3036", near = 50.0, far = 230.0, sky = "#9ad8c8", ground = "#16222a", i = 1.3},
+			{from = 1198.0, to = 1617.0, fog = "#1e3036", near = 50.0, far = 230.0, sky = "#9ad8c8", ground = "#16222a", i = 1.3},
 		],
 		styles = {
 			graveyard = {roadTex = "res://textures/manor/dirt.png", roadRepeat = 7.0, texShoulder = true, curbA = "#5a5464", curbB = "#3a3644", shoulder = "#3e2c1e", roadRough = 0.95},
