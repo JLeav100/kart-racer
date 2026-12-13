@@ -42,6 +42,9 @@ var engine_part: Node3D = null
 var lift := 0.0
 var own_shield: MeshInstance3D = null
 var marker: MeshInstance3D = null
+var wings: Node3D = null   # bat wings that unfold over the Big Leap
+var _wing_open := 0.0
+var _rot := Vector3.ZERO
 
 static var _spark_tex: Texture2D
 static var _shadow_tex: Texture2D
@@ -617,19 +620,81 @@ func pose() -> void:
 	if rig != null: rig.pose({}, 0.0, 0.0)
 	for s in sparks: s.visible = false
 
+# Two scalloped bat wings (dark violet skin, glowing purple rim) that fold out from the sides of the ride.
+func _make_wings() -> Node3D:
+	var holder := Node3D.new()
+	holder.position.y = 1.3
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color("#2a1840")
+	skin.roughness = 0.6
+	skin.cull_mode = BaseMaterial3D.CULL_DISABLED
+	skin.emission_enabled = true
+	skin.emission = Color("#5a2a9a")
+	skin.emission_energy_multiplier = 0.6
+	var rim := StandardMaterial3D.new()
+	rim.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rim.albedo_color = Color(0.85, 0.55, 1.0)
+	# outline of one wing: leading edge out to the tip, then the scalloped trailing edge back to the body
+	var outline := [Vector2(0, 0.5), Vector2(1.4, 0.9), Vector2(2.6, 0.7), Vector2(3.4, 0.1), Vector2(2.7, -0.9),
+		Vector2(2.1, -0.4), Vector2(1.5, -1.2), Vector2(0.9, -0.6), Vector2(0.3, -1.0), Vector2(0, -0.6)]
+	for side in [-1.0, 1.0]:
+		var pivot := Node3D.new()
+		pivot.position.x = 0.7 * side
+		holder.add_child(pivot)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_normal(Vector3.UP)
+		for i in range(1, outline.size() - 1):
+			for v in [outline[0], outline[i], outline[i + 1]]:
+				st.add_vertex(Vector3(v.x * side, 0, v.y))
+		var m := MeshInstance3D.new()
+		m.mesh = st.commit()
+		m.material_override = skin
+		pivot.add_child(m)
+		# finger bones along the wing
+		for tip in [outline[3], outline[4], outline[6], outline[8]]:
+			var bone := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			var ln: float = (tip as Vector2).length()
+			cm.top_radius = 0.04; cm.bottom_radius = 0.07; cm.height = ln
+			bone.mesh = cm
+			bone.material_override = rim
+			var dir := Vector3(tip.x * side, 0, tip.y).normalized()
+			bone.position = dir * ln / 2 + Vector3(0, 0.03, 0)
+			bone.basis = Basis(Quaternion(Vector3.UP, dir))
+			pivot.add_child(bone)
+		pivot.set_meta("side", side)
+	holder.visible = false
+	root.add_child(holder)
+	return holder
+
+func _sync_wings(k: Kart, dt: float, time: float) -> void:
+	var want := 1.0 if k.glide else 0.0
+	if want > 0 and wings == null: wings = _make_wings()
+	if wings == null: return
+	_wing_open = move_toward(_wing_open, want, dt * (5.0 if want > 0 else 3.0))
+	wings.visible = _wing_open > 0.01
+	if not wings.visible: return
+	for pivot in wings.get_children():
+		var side: float = pivot.get_meta("side")
+		pivot.scale = Vector3(max(0.05, _wing_open), 1, 1)
+		# a slow flap, plus a tilt into the turn when you steer
+		pivot.rotation.z = side * (sin(time * 7.0) * 0.22 * _wing_open + 0.15) - k.steer_in * 0.25
+
 func sync(k: Kart, dt: float, time: float) -> void:
+	_sync_wings(k, dt, time)
 	for w in wheel_spinners: (w as Node3D).rotation.x += k.speed * dt / 0.5
 	for w in wheel_steerers: (w as Node3D).rotation.y = -k.wheel_vis
 	_animate_driver(k, dt, time)
 	var st := k.stats
 	var bob: float = st.hover + sin(time * 3 + k.x) * 0.12 if st.hover > 0 else 0.0
-	root.position = Vector3(k.x, k.ground_y + k.y + bob, k.z)
-	var r := root.rotation
+	var r := _rot
 	r.x += (k.pitch - r.x) * min(1.0, 10 * dt)
 	r.z += (k.roll - r.z) * min(1.0, 10 * dt)
 	r.y = k.heading
+	_rot = r
 	root.rotation_order = EULER_ORDER_YXZ
-	root.rotation = r
+	root.transform = k.vis_xf * Transform3D(Basis.from_euler(r, EULER_ORDER_YXZ), Vector3(k.x, k.ground_y + k.y + bob, k.z))
 	body.rotation_order = EULER_ORDER_YXZ
 	var br := Vector3.ZERO
 	br.y = k.slip + k.spin_time * PI * 4

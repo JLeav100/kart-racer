@@ -21,7 +21,7 @@ static func definition() -> Dictionary:
 			[-80, 212, 18, 14], [-71.2, 233.2, 19.5, 14], [-50, 242, 21, 14],
 			[-20, 243, 21, 14], [5, 240, 21, 14], [30, 225, 21, 14], [38, 200, 21, 12], [38, 175, 21, 12], [38, 160, 21.5, 12],
 			[40, 140, 17, 16], [55, 105, 15.5, 16], [65, 70, 13.5, 16], [55, 35, 11, 16], [45, 5, 9.5, 16], [42, -25, 8.5, 16],
-			[30, -65, 4, 16], [-5, -108, 0, 16], [-45, -122, 0, 16], [-85, -152, 0, 16], [-135, -155, 0, 16], [-172, -118, 0, 16],
+			[30, -65, 4, 16], [-5, -108, 0, 16], [-45, -122, 0, 16], [-90, -196, 0, 16], [-146, -206, 0, 16], [-212, -132, 0, 16], # Wisp Bog: a wide loop, so the Mausoleum Run is worth the risk
 			[-176, -65, 0, 16], [-140, -18, 0, 16], [-90, -2, 0, 16], [-40, 0, 0, 16],
 		],
 		# the rooms are a little wider than the road: a low rail is the edge for the karts, and the furniture
@@ -38,22 +38,28 @@ static func definition() -> Dictionary:
 			{from = 1105.0, to = 1155.0, style = "bridge"}, {from = 1155.0, to = 1200.0, style = "banister"},
 			{from = 1203.0, to = 1298.0, style = "graveyard"},
 		],
-		bank = [{from = 529.0, to = 811.0, deg = 6.0}, {from = 1035.0, to = 1082.0, deg = 10.0}, {from = 1300.0, to = 1490.0, deg = 6.0}],
+		bank = [{from = 529.0, to = 811.0, deg = 6.0}, {from = 1035.0, to = 1082.0, deg = 10.0}, {from = 1300.0, to = 1607.0, deg = 6.0}],
 		rocking = {from = 818.0, to = 862.0, deg = 8.0, period = 6.0},
-		gaps = [{from = 963.0, to = 979.0, respawnAt = 992.0}],
-		ramps = [{at = 962.0, minSpeed = 25.0, vy = 4.5}],
+		# final lap: the Peekaboo Gallery turns upside down and you race along its ceiling
+		flip = {from = 438.0, to = 526.0, ramp = 12.0, h = 7.0},
+		# The Big Leap: only a boosted kart (boost pad, drift sparks or a rocket) glides far enough to land past 1015.
+		gaps = [{from = 963.0, to = 1015.0, respawnAt = 1020.0}],
+		ramps = [{at = 962.0, vy = 4.5, glide = true}],
+		airRings = [{at = 978.0, lateral = -4.0}, {at = 992.0, lateral = 4.0}, {at = 1005.0, lateral = -2.0}],
 		noBrake = [{from = 935.0, to = 963.0}],
 		safeBands = [
 			{from = 135.0, to = 300.0, half = 2.4, c = 0.0},
 			{from = 352.0, to = 424.0, half = 2.9, c = 0.0},
 			{from = 1205.0, to = 1295.0, half = 2.5, c = [[1208, 0], [1222, 3], [1249, 3], [1255, -3], [1286, -3], [1295, 0]]},
+			{from = 928.0, to = 962.0, half = 1.8, c = 0.0}, # line up on the boost pad before the Big Leap (kept last: ManorDecor uses safeBands[1])
 		],
 		boostPads = [
-			{at = 250.0, lateral = 0.0}, {at = 398.0, lateral = 0.0}, {at = 600.0, lateral = -4.0}, {at = 720.0, lateral = -4.0},
-			{at = 948.0, lateral = 0.0}, {at = 1075.0, lateral = -3.0}, {at = 1610.0, lateral = 0.0},
+			{at = 250.0, lateral = 0.0}, {at = 398.0, lateral = 0.0}, {at = 421.0, lateral = -8.8}, # (421: where the staircase jump lands)
+			 {at = 600.0, lateral = -4.0}, {at = 720.0, lateral = -4.0},
+			{at = 948.0, lateral = 0.0}, {at = 1075.0, lateral = -3.0}, {at = 1727.0, lateral = 0.0},
 		],
-		itemRows = [200.0, 470.0, 690.0, 1010.0, 1540.0],
-		wisps = [{at = 1380.0, lateral = -4.0}, {at = 1386.0, lateral = -4.0}, {at = 1392.0, lateral = -4.0}, {at = 1398.0, lateral = -4.0}, {at = 1404.0, lateral = -4.0}],
+		itemRows = [200.0, 434.0, 690.0, 1035.0, 1657.0],
+		wisps = [{at = 1420.0, lateral = -4.0}, {at = 1426.0, lateral = -4.0}, {at = 1432.0, lateral = -4.0}, {at = 1438.0, lateral = -4.0}, {at = 1444.0, lateral = -4.0}],
 		hazards = [
 			{name = "pumpkin", type = "hopper", r = 1.6, slow = 0.75, push = 3.0, spin = true, period = 1.6, height = 2.8, solidBelow = 0.9, wave = {r = 6.5, time = 0.8}, # wave leaves a clear lane on the far side of the road
 				items = _items([[150, 5.5], [172, -5.5], [222, 5.5], [240, -5.5], [268, 5.5], [290, -5.5]], "hopper")},
@@ -68,7 +74,7 @@ static func definition() -> Dictionary:
 			{from = 529.0, to = 812.0, fog = "#2a2030", near = 50.0, far = 220.0, sky = "#ffcf8a", ground = "#2a1c14", i = 1.3},
 			{from = 812.0, to = 895.0, fog = "#120c0a", near = 25.0, far = 120.0, sky = "#9aa0c8", ground = "#1a120c", i = 0.8},
 			{from = 895.0, to = 1198.0, fog = "#2c3268", near = 120.0, far = 520.0, sky = "#a8b4ff", ground = "#262a40", i = 1.7},
-			{from = 1198.0, to = 1500.0, fog = "#1e3036", near = 50.0, far = 230.0, sky = "#9ad8c8", ground = "#16222a", i = 1.3},
+			{from = 1198.0, to = 1617.0, fog = "#1e3036", near = 50.0, far = 230.0, sky = "#9ad8c8", ground = "#16222a", i = 1.3},
 		],
 		styles = {
 			graveyard = {roadTex = "res://textures/manor/dirt.png", roadRepeat = 7.0, texShoulder = true, curbA = "#5a5464", curbB = "#3a3644", shoulder = "#3e2c1e", roadRough = 0.95},
@@ -103,6 +109,83 @@ static func definition() -> Dictionary:
 			archColor = "#3a2a4a", archModel = "start-arch", bannerBg = "#ff7a1a", bannerText = "#2b1b4a",
 		},
 	}
+
+# Sliding trunks: heavy travel trunks loose on the Rocking Attic floor. When the floor tilts they slide downhill
+# across the road and thump into the rail, then slide back on the next tilt. Watch the tilt and pass on the high
+# side, or squeeze through the gap between them. A hit spins you round.
+static func _sliding_trunks(track: Track, root: Node3D, pieces: Array) -> void:
+	var wood := TrackBuilder.lit(Color("#6a3e1e"), {roughness = 0.75})
+	var dark := TrackBuilder.lit(Color("#3a2010"), {roughness = 0.8})
+	var brass := TrackBuilder.lit(Color("#c9a04a"), {metallic = 0.8, roughness = 0.3})
+	var trunks := []
+	var spots := [[830.0, -3.0], [843.0, 4.0], [856.0, -5.0]]
+	var movers := []
+	track.set_meta("movers", movers)
+	for k in spots.size():
+		var n := Node3D.new()
+		var body := MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(2.6, 1.3, 1.6)
+		body.mesh = bm; body.material_override = wood; body.position.y = 0.65
+		n.add_child(body)
+		var lid := MeshInstance3D.new()
+		var lm := CylinderMesh.new(); lm.top_radius = 0.8; lm.bottom_radius = 0.8; lm.height = 2.6; lm.radial_segments = 16
+		lid.mesh = lm; lid.material_override = dark
+		lid.rotation.z = PI / 2; lid.position.y = 1.3; lid.scale = Vector3(1, 1, 0.55)
+		n.add_child(lid)
+		for bx in [-0.9, 0.0, 0.9]:
+			var band := MeshInstance3D.new()
+			var bb := BoxMesh.new(); bb.size = Vector3(0.18, 1.35, 1.66)
+			band.mesh = bb; band.material_override = brass; band.position = Vector3(bx, 0.68, 0)
+			n.add_child(band)
+		var lock := MeshInstance3D.new()
+		var lk := BoxMesh.new(); lk.size = Vector3(0.35, 0.4, 0.1)
+		lock.mesh = lk; lock.material_override = brass; lock.position = Vector3(0, 1.0, 0.84)
+		n.add_child(lock)
+		root.add_child(n)
+		trunks.append({n = n, d = float(spots[k][0]), lat = float(spots[k][1]), v = 0.0, thud = 0.0})
+	pieces.append(func(ctx):
+		var dt: float = min(ctx.dt, 0.05)
+		movers.clear()
+		for t in trunks:
+			var i := track.idx(t.d)
+			var lim: float = track.half_width_at(i) - 1.5
+			var rock := track.rock_angle(t.d)
+			# downhill is toward -lateral when the angle is positive (see Track.ground_at)
+			t.v += -sin(rock) * 9.8 * 0.9 * dt
+			t.v *= max(0.0, 1.0 - 1.2 * dt)
+			t.lat += t.v * dt
+			t.thud = max(0.0, t.thud - dt)
+			if abs(t.lat) > lim:
+				t.lat = signf(t.lat) * lim
+				if abs(t.v) > 2.0 and t.thud <= 0.0 and ctx.sfx != null:
+					ctx.sfx.play_at("bonk", t.n.position, 0.9, 40.0)
+					t.thud = 0.5
+				t.v = -t.v * 0.25
+			var p := track.point_at(t.d, t.lat)
+			t.n.position = Vector3(p.x, track.ground_at(t.d, t.lat), p.z)
+			t.n.rotation = Vector3(0, p.heading, rock)
+			t.n.rotation_order = EULER_ORDER_YXZ
+			movers.append({d = t.d, lat = t.lat, r = 1.4, y = t.n.position.y})
+			for k in ctx.karts:
+				if k.y > 1.2 or abs(k.ground_y - t.n.position.y) > 2.5: continue # (the tower loops pass right below)
+				var dx: float = k.x - p.x
+				var dz: float = k.z - p.z
+				var rr: float = 1.4 + k.stats.radius
+				if dx * dx + dz * dz > rr * rr: continue
+				if k.get_meta("trunk_t", -10.0) > ctx.race_time: continue
+				k.set_meta("trunk_t", ctx.race_time + 1.2)
+				if k.shield_time > 0 or k.ghostly_time > 0 or k.ghost_time > 0:
+					k.events.append("bump")
+					continue
+				# a heavy shove sideways (the trunk's way) and a jolt, but no spin
+				k.speed *= 0.75
+				k.stun_time = max(k.stun_time, 0.35)
+				var side := signf(t.v) if abs(t.v) > 0.5 else (1.0 if k.track_lateral > t.lat else -1.0)
+				k.apply_impulse(-cos(p.heading) * side * 7.0, sin(p.heading) * side * 7.0)
+				k.drifting = false
+				k.events.append("hit:trunk")
+				if OS.get_cmdline_user_args().has("--leaplog"): print("TRUNK %s klat=%.1f tlat=%.1f tv=%.1f kd=%.1f td=%.0f sp=%.1f assist=%s" % [k.name, k.track_lateral, t.lat, t.v, k.track_dist, t.d, k.speed, k.assist])
+				k.events.append("bonk"))
 
 static func _items(list: Array, type: String) -> Array:
 	var out := []
@@ -465,7 +548,7 @@ static func set_pieces(b: TrackBuilder) -> Array:
 		g.add_child(gl)
 		g.rotation.y = face_in(inner, s)
 		root.add_child(g)
-		ghosts.append({g = g, gl = gl, d = dd, inner = inner, outer = outer, y = track.py[i] + 2.2, ph = k * 0.9, moaned = false})
+		ghosts.append({g = g, gl = gl, d = dd, inner = inner, outer = outer, y = track.py[i] + 2.2, ph = k * 0.9, moaned = false, yaw = g.rotation.y})
 	var GH_CYCLE := 3.6
 	pieces.append(func(ctx):
 		for gh in ghosts:
@@ -494,8 +577,8 @@ static func set_pieces(b: TrackBuilder) -> Array:
 			gh.gl.light_energy = gl_e
 			var wob: float = sin(ctx.time * 18.0) * 0.12 if (u > 1.8 and u < 2.5) else 0.0
 			var pos := Vector3(gh.outer.x + (gh.inner.x - gh.outer.x) * out, gh.y + sin(ctx.time * 3 + gh.ph) * 0.2, gh.outer.z + (gh.inner.z - gh.outer.z) * out)
-			gh.g.position = pos
-			gh.g.rotation.z = wob
+			# (turned over with the room on the final lap)
+			gh.g.transform = track.flip_xf(gh.d) * Transform3D(Basis.from_euler(Vector3(0, gh.yaw, wob)), pos)
 			if out < 0.55: continue
 			for k in ctx.karts:
 				var dx: float = k.x - pos.x
@@ -654,6 +737,8 @@ static func set_pieces(b: TrackBuilder) -> Array:
 	ManorDecor.build_attic(b, pieces)
 	facade.call(az.from, {width = 46.0, height = az.roofH + 3.0, doorH = az.wallH + 1.5, color = "#3a3346", fromRoad = true})
 	facade.call(az.to, {width = 46.0, height = az.roofH + 3.0, doorH = az.wallH + 1.5, color = "#3a3346", flip = true, fromRoad = true})
+	_sliding_trunks(track, root, pieces)
+	HeadlessRider.build(track, root, pieces) # final lap, Lantern Lane
 
 	# ======== Rooftop Ridge: chimneys with smoke, the Boo Moon ========
 	# soft wisps of smoke curling out of the chimneys and drifting off on the wind
