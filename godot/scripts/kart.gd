@@ -62,7 +62,6 @@ var drift_trn := 0.0  # the drift's turn rate, eased so the arc has weight inste
 var hop_time := 9.0   # seconds since the last hop
 var wheel_vis := 0.0  # front wheels: steer normally, point to the outside (counter-steer) in a drift
 var glance := 0.0     # where the driver looks (radians, + = left); set by the game when someone is alongside
-var drift_tighten_ok := false # the stick has come back off full-in since the hop, so pushing in now tightens
 var drift_latch := false # a hit cancelled the drift: let go of the button before a new one can start
 var _was_drifting := false
 var slip_v := 0.0
@@ -196,16 +195,16 @@ static func turn_rate_for(st: Dictionary, spd: float) -> float:
 # -1 = pushed away from the turn (wide arc), 0 = stick in the middle (medium arc), +1 = pushed into it (tight arc).
 # Classic kart drifting: once you're in the drift the arc is yours. The track never steers for you, the kart
 # never goes straight or turns the other way, and the middle arc is a touch wider than most corners, so a lazy
-# drift slides out a little instead of being sucked to the inside wall. Pushing in only tightens gradually.
-# fractions of the kart's turn rate. At full speed Creakwood's corners need about 0.3 to 0.47 on average and
-# about 0.65 at the very tightest spot, so the middle arc rides most corners a touch wide and full-in takes any of them.
+# drift on a gentle bend wants the stick eased toward the middle or out, like any kart racer.
+# Fractions of the kart's turn rate. Plain full-lock steering at top speed is about 0.43 and Creakwood's corners
+# need about 0.3 to 0.47 at full speed, so the middle arc is about what plain steering does, full-in is a bit
+# tighter than plain full lock (a fine dial, not a lunge), and pushing away opens it wide.
 const DRIFT_WIDE := 0.18
-const DRIFT_MID := 0.28
-const DRIFT_TIGHT := 0.68
+const DRIFT_MID := 0.34
+const DRIFT_TIGHT := 0.50
 static func drift_rate_for(st: Dictionary, s: float) -> float:
 	s = clampf(s, -1.0, 1.0)
-	# eased toward the tight end so a half push is a nudge, not a lunge for the apex
-	var k: float = DRIFT_MID + ((DRIFT_TIGHT - DRIFT_MID) * s * (0.3 + 0.7 * s) if s >= 0 else (DRIFT_MID - DRIFT_WIDE) * s)
+	var k: float = DRIFT_MID + ((DRIFT_TIGHT - DRIFT_MID) * s if s >= 0 else (DRIFT_MID - DRIFT_WIDE) * s)
 	return st.turn * st.drift * k
 
 # The other way round: the stick (relative to the drift, -1..+1, dead zone included) that gives a drift turn rate.
@@ -218,15 +217,16 @@ static func drift_stick_for(st: Dictionary, rate: float, spd: float) -> float:
 	if r <= DRIFT_MID:
 		s = max(-1.0, (r - DRIFT_MID) / (DRIFT_MID - DRIFT_WIDE))
 	else:
-		var d: float = DRIFT_TIGHT - DRIFT_MID
-		s = min(1.0, (-0.3 * d + sqrt(0.09 * d * d + 2.8 * d * (r - DRIFT_MID))) / (1.4 * d))
+		s = min(1.0, (r - DRIFT_MID) / (DRIFT_TIGHT - DRIFT_MID))
 	return 0.15 + 0.85 * s if s > 0.0 else -0.15 + 0.85 * s if s < 0.0 else 0.0
 
 func top_speed() -> float:
 	return stats.maxSpeed * speed_scale * (1.0 + CANDY_SPEED * candy)
 
-func give_boost(seconds: float) -> void:
+var boost_tier := 0 # spark color of the last drift boost (0 = not a drift boost), for a bigger whoosh
+func give_boost(seconds: float, tier := 0) -> void:
 	boost_time = max(boost_time, seconds)
+	boost_tier = tier
 	events.append("boost")
 
 func apply_impulse(ix: float, iz: float) -> void:
@@ -288,21 +288,21 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		hop_time = 0.0
 		events.append("hop")
 	hop_time += dt
-	if ctl.drift and can_drift and not drifting and abs(ctl.steer) > 0.3 and speed > 9:
+	# a drift only starts from a hop: steer during (or just after) the hop to pick the direction. Holding the
+	# button and steering later just steers, so a held button never locks a kid into a slide by surprise.
+	if ctl.drift and can_drift and not drifting and hop_time < 0.45 and abs(ctl.steer) > 0.3 and speed > 9:
 		drifting = true
 		drift_dir = sign(ctl.steer)
 		drift_time = 0
 		# the hop breaks the tyres loose: the kart carries straight on for a moment (sliding a little wide),
 		# then the drift arc bites
 		drift_trn = drift_dir * min(abs(ctl.steer) * turn_rate_for(st, speed) * 0.5, drift_rate_for(st, -1.0))
-		# kids (and most of us) keep the stick pinned the way they hopped: that's the middle arc, not "tighter"
-		drift_tighten_ok = not is_human or assist
 		# the back kicks out with a little overshoot, so starting a drift has a snap to it
 		slip_v -= drift_dir * (5.0 if st.lean < 0.3 else 2.5)
 	if drifting and (not ctl.drift or speed < 7):
 		var tier := drift_tier()
 		drifting = false
-		if tier > 0 and speed >= 7: give_boost(DRIFT_TIERS[tier].boost * stats.drift)
+		if tier > 0 and speed >= 7: give_boost(DRIFT_TIERS[tier].boost * stats.drift, tier)
 		# straighten up with a kick back the other way
 		slip_v += drift_dir * (3.0 + tier)
 	_was_drifting = drifting
@@ -316,9 +316,6 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		# the stick sets the arc; a small dead zone so a resting thumb is the middle arc
 		var raw_s: float = ctl.steer * drift_dir
 		var s: float = maxf(0.0, raw_s - 0.15) / 0.85 if raw_s >= 0 else minf(0.0, raw_s + 0.15) / 0.85
-		# the stick you hopped with counts as the middle arc until you ease off it; after that a push in tightens
-		if raw_s < 0.5: drift_tighten_ok = true
-		if not drift_tighten_ok: s = minf(s, 0.2)
 		var want_trn: float = drift_dir * drift_rate_for(st, s) * low_speed
 		# the arc builds with weight: the kart carries its momentum for a moment, then the slide bites
 		drift_trn += (want_trn - drift_trn) * min(1.0, 5.0 * dt)
@@ -331,7 +328,7 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		if drift_tier() > before: events.append("spark%d" % drift_tier())
 		# the back steps out: the kart slides a little toward the outside of the turn while its nose points in,
 		# like a real kart drift. Small (a few degrees), so it reads as a slide, not a shove off the road.
-		var slide: float = -drift_dir * abs_s * 0.09 * clampf(abs(drift_trn) / (DRIFT_MID * st.turn * st.drift), 0.5, 1.4)
+		var slide: float = -drift_dir * abs_s * 0.07 * clampf(abs(drift_trn) / (DRIFT_MID * st.turn * st.drift), 0.5, 1.4)
 		lat += (slide - lat) * min(1.0, 6.0 * dt)
 	else:
 		trn = ctl.steer * turn_rate_for(st, speed)
