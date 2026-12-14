@@ -23,7 +23,6 @@ var karts: Array = []
 var humans: Array = []
 var order: Array = []
 var showrooms: Array = [null, null, null, null] # each player's turntable in the lobby
-var lobby_bars: Array = []
 var menu := {}  # the open settings / pause / "controller disconnected" menu ({} = none)
 var cup := {}   # the cup being raced: entrants, points, round (see new_cup)
 var save: SaveData
@@ -49,6 +48,7 @@ var overview: MiniMap
 var ui: CanvasLayer
 var lobby_ui: Control
 var lobby_sig := ""
+var lobby_screen: LobbyScreen
 var pause_ui: Control
 var results_ui: Control
 var loading_ui: Control
@@ -359,6 +359,9 @@ func _build_ui_shell() -> void:
 	lobby_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	lobby_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(lobby_ui)
+	lobby_screen = LobbyScreen.new()
+	lobby_screen.setup(self)
+	lobby_ui.add_child(lobby_screen)
 	pause_ui = _overlay()
 	results_ui = _overlay()
 
@@ -389,8 +392,8 @@ func _card(parent: Control, lines: Array, width := 0.0) -> VBoxContainer:
 	return vb
 
 func _em() -> float:
-	var S := get_viewport().get_visible_rect().size
-	return clampf(S.x * 0.016, 14, 30)
+	# grows with the screen, so menus are just as big on a 4K TV as on a 1080p one
+	return LobbyScreen.em_for(get_viewport().get_visible_rect().size)
 
 # a line of text with controller-button chips: parts like ["A", " ready · ", "B", " back"]
 func _button_line(parts: Array, size: int, color := Color.WHITE) -> HBoxContainer:
@@ -413,6 +416,7 @@ func _button_line(parts: Array, size: int, color := Color.WHITE) -> HBoxContaine
 # Each player's panel: a turntable with their ride, then five rows (Racer, Ride, Engine, Wheels, Paint) shown as
 # pictures, then six big stat bars that flash green or red on whatever the last change moved.
 const LOBBY_ROWS := 5
+const LEAVE_HOLD := 0.9 # seconds of holding B to leave the lobby
 
 func enter_lobby() -> void:
 	state = "lobby"
@@ -432,7 +436,7 @@ func enter_lobby() -> void:
 	start_timer = 3.0
 	results_ui.visible = false
 	pause_ui.visible = false
-	for c in lobby_ui.get_children(): c.queue_free() # the old showroom pictures went with the race
+	lobby_screen.clear() # the old showroom pictures went with the race
 	lobby_ui.visible = true
 	lobby_sig = ""
 	sfx.stop_engines()
@@ -536,7 +540,15 @@ func update_lobby(dt: float) -> void:
 				if showrooms[idx] != null: showrooms[idx].pulse()
 			if input.pressed(id, "confirm"):
 				s.ready = true; sfx.play("ready")
-			elif input.pressed(id, "back"):
+				if showrooms[idx] != null: showrooms[idx].pulse()
+			# leaving takes holding B for a moment, so a kid's "oops, go back" never throws their ride away
+			var holding_b: bool = input.devices.has(id) and input.devices[id].cur.back
+			if input.pressed(id, "back"):
+				s.leave_armed = true # counts only from a fresh press, not a B still held from "Change"
+				sfx.play("tick")
+			s.leave_armed = s.get("leave_armed", false) and holding_b
+			s.leave_t = s.get("leave_t", 0.0) + dt if s.leave_armed else 0.0
+			if s.leave_t >= LEAVE_HOLD:
 				slots[idx] = null; sfx.play("back")
 		elif input.pressed(id, "back"):
 			s.ready = false; sfx.play("back")
@@ -553,7 +565,9 @@ func update_lobby(dt: float) -> void:
 			if not s.ready: all_ready = false
 	all_ready = any and all_ready
 	if all_ready:
+		var before := int(ceil(start_timer))
 		start_timer -= dt
+		if int(ceil(start_timer)) != before and start_timer > 0: sfx.play("tick")
 		if start_timer <= 0:
 			new_cup()
 			start_race()
@@ -562,7 +576,6 @@ func update_lobby(dt: float) -> void:
 		start_timer = 3.0
 	_lobby_camera(dt)
 	draw_lobby(all_ready)
-	for b in lobby_bars: if is_instance_valid(b): b.queue_redraw()
 
 func _host_slot() -> int:
 	for i in slots.size():
@@ -580,12 +593,6 @@ func _lobby_camera(dt: float) -> void:
 	_apply_ambience(0, null)
 	fx.animate(dt, time, 0, [], [])
 
-func _lobby_subtitle() -> String:
-	var t := "%s  ·  %d lap%s" % [track.def.name, save.laps, "" if save.laps == 1 else "s"]
-	t += "  ·  " + ("single races" if save.cup_races == 1 else "%d-race cup" % save.cup_races)
-	if not save.items_on: t += "  ·  no items"
-	return t
-
 func _records_line() -> String:
 	var r := save.record(track.def.id)
 	var parts := []
@@ -596,234 +603,11 @@ func _records_line() -> String:
 	return "   ·   ".join(parts)
 
 func draw_lobby(all_ready: bool) -> void:
-	var sig := str(cpu_count) + str(cpu_level) + str(all_ready) + str(int(ceil(start_timer))) + str(get_viewport().get_visible_rect().size)
-	for s in slots:
-		if s == null: sig += "-"; continue
-		sig += "%s|%d%d%d%d%d%d%s%s" % [s.device_id, s.char, s.veh, s.eng, s.whl, s.paint, s.row, s.ready, s.assist] + input.label(s.device_id)
-	# keep each showroom showing the player's current ride
-	for i in MAX_PLAYERS:
-		var s = slots[i]
-		if s != null and showrooms[i] != null:
-			showrooms[i].show_ride(Roster.CHARACTERS[s.char], Roster.VEHICLES[s.veh], _slot_look(s))
-	if sig == lobby_sig: return
-	lobby_sig = sig
-	for ch in lobby_ui.get_children(): ch.queue_free()
-	lobby_bars = []
-	var em := _em()
-	var S := get_viewport().get_visible_rect().size
-	# dark fades at the top and bottom so text reads over the 3D scene
-	for top in [true, false]:
-		var g := Gradient.new()
-		g.set_color(0, Color(0.07, 0.04, 0.12, 0.9))
-		g.set_color(1, Color(0.07, 0.04, 0.12, 0.0))
-		var gt := GradientTexture2D.new()
-		gt.gradient = g
-		gt.fill_from = Vector2(0, 0) if top else Vector2(0, 1)
-		gt.fill_to = Vector2(0, 1) if top else Vector2(0, 0)
-		var tr := TextureRect.new()
-		tr.texture = gt
-		tr.stretch_mode = TextureRect.STRETCH_SCALE
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.size = Vector2(S.x, S.y * (0.25 if top else 0.85))
-		tr.position = Vector2(0, 0 if top else S.y * 0.15)
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lobby_ui.add_child(tr)
-	# top: logo on the left, track and settings in the middle, records under them
-	var logo := TextureRect.new()
-	logo.texture = load("res://icons/logo-large.png")
-	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.size = Vector2(S.y * 0.26, S.y * 0.13)
-	logo.position = Vector2(S.x * 0.015, S.y * 0.01)
-	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lobby_ui.add_child(logo)
-	var top_box := VBoxContainer.new()
-	top_box.add_theme_constant_override("separation", 0)
-	top_box.position = Vector2(S.x * 0.2, S.y * 0.025)
-	top_box.size = Vector2(S.x * 0.6, 0)
-	lobby_ui.add_child(top_box)
-	var sub := Hud.label(_lobby_subtitle(), int(em * 1.15), Color.WHITE, true)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	top_box.add_child(sub)
-	var rec := _records_line()
-	if rec != "":
-		var rl := Hud.label(rec, int(em * 0.7), Color("#ffe27a"), false, 4)
-		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		top_box.add_child(rl)
-
-	var bottom := VBoxContainer.new()
-	bottom.add_theme_constant_override("separation", int(em * 0.35))
-	var slot_row := HBoxContainer.new()
-	slot_row.add_theme_constant_override("separation", int(S.x * 0.01))
-	for i in MAX_PLAYERS: slot_row.add_child(_slot_panel(i, em, S))
-	bottom.add_child(slot_row)
-	if all_ready:
-		var st := Hud.label("Starting in %d…" % int(ceil(start_timer)), int(em * 1.6), Color("#ffe27a"))
-		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		bottom.add_child(st)
-	var lvl: Dictionary = AI.SKILLS[AI.SKILL_ORDER[cpu_level]]
-	var lvl_desc = {pup = "easy", wolf = "races hard", trex = "very hard"}
-	var host := _host_slot()
-	var who := ("P%d: " % (host + 1)) if host >= 0 else ""
-	bottom.add_child(_button_line([who, "X", " Computer racers: %d     Bumper: level %s (%s)     " % [cpu_count, lvl.name, lvl_desc[lvl.id]], "Menu", " Settings"], int(em * 0.9)))
-	lobby_ui.add_child(bottom)
-	bottom.size = Vector2(S.x * 0.97, 0)
-	await get_tree().process_frame
-	if is_instance_valid(bottom):
-		bottom.position = Vector2(S.x * 0.015, S.y - bottom.size.y - S.y * 0.02)
-
-# one choice row: a picture, then the name with arrows when it is the row being changed
-func _choice_row(icon, text: String, active: bool, em: float, pc: Color, swatch = null) -> Control:
-	var pc_ := PanelContainer.new()
-	var sb := Hud.rounded(Color(pc, 0.42) if active else Color(1, 1, 1, 0.05), int(em * 0.35))
-	sb.content_margin_left = em * 0.25; sb.content_margin_right = em * 0.25; sb.content_margin_top = em * 0.06; sb.content_margin_bottom = em * 0.06
-	pc_.add_theme_stylebox_override("panel", sb)
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", int(em * 0.3))
-	pc_.add_child(hb)
-	var box := em * 1.25
-	if swatch != null:
-		var sw := Panel.new()
-		sw.custom_minimum_size = Vector2(box, box)
-		sw.add_theme_stylebox_override("panel", Hud.rounded(swatch, int(box * 0.5), Color(1, 1, 1, 0.8), 2))
-		hb.add_child(sw)
-	elif icon != null:
-		var tr := TextureRect.new()
-		tr.texture = icon
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.custom_minimum_size = Vector2(box, box)
-		hb.add_child(tr)
-	var l := Hud.label(("◀  " + text + "  ▶") if active else text, int(em * (0.82 if active else 0.75)), Color.WHITE if active else Color(1, 1, 1, 0.82), not active, 4)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.clip_text = true
-	hb.add_child(l)
-	return pc_
-
-# six big stat bars, one per line; the last change shows in green (better) or red (worse) for a moment
-func _stat_bars(i: int, em: float, pc: Color) -> Control:
-	var s: Dictionary = slots[i]
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", int(em * 0.12))
-	for key in Roster.STAT_KEYS:
-		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", int(em * 0.3))
-		var l := Hud.label(Roster.STAT_NAMES[key], int(em * 0.68), Color(1, 1, 1, 0.92), false, 3)
-		l.custom_minimum_size.x = em * 4.3
-		hb.add_child(l)
-		var bar := Control.new()
-		bar.custom_minimum_size = Vector2(0, em * 0.62)
-		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var col := pc.lightened(0.2)
-		bar.draw.connect(func():
-			var ss = slots[i]
-			if ss == null: return
-			var b := Roster.bars(ss.char, ss.veh, ss.eng, ss.whl)
-			var val: int = b[key]
-			var d: int = ss.flash.get(key, 0)
-			var w := bar.size.x
-			var h := bar.size.y
-			var seg := w / 10.0
-			var blink: float = 0.8 + 0.2 * sin(time * 14.0) if ss.flash_t > 0 else 1.0
-			for n in 10:
-				var r := Rect2(n * seg + 1.5, 0, seg - 3, h)
-				var c := Color(1, 1, 1, 0.12)
-				if n < val: c = col
-				if d > 0 and n >= val - d and n < val: c = Color(0.35, 1.0, 0.5, blink)
-				if d < 0 and n >= val and n < val - d: c = Color(1.0, 0.3, 0.3, 0.75 * blink)
-				bar.draw_rect(r, c))
-		hb.add_child(bar)
-		lobby_bars.append(bar)
-		vb.add_child(hb)
-	return vb
-
-func _slot_panel(i: int, em: float, S: Vector2) -> Control:
-	var pc: Color = Roster.PLAYER_COLORS[i]
-	var s = slots[i]
-	var panel := PanelContainer.new()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var bg := Color(0.08, 0.05, 0.13, 0.88)
-	if s != null and s.ready: bg = bg.lerp(pc, 0.3)
-	var sb := Hud.rounded(bg, int(em * 0.8), pc, int(max(3.0, em * 0.16)))
-	sb.content_margin_left = em * 0.45; sb.content_margin_right = em * 0.45; sb.content_margin_top = em * 0.35; sb.content_margin_bottom = em * 0.4
-	if s == null: sb.bg_color.a = 0.55
-	panel.add_theme_stylebox_override("panel", sb)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", int(em * 0.16))
-	panel.add_child(vb)
-	var head := HBoxContainer.new()
-	head.alignment = BoxContainer.ALIGNMENT_CENTER
-	head.add_child(Hud.label("P%d" % (i + 1), int(em * 1.3), pc))
-	if s != null:
-		var c0: Dictionary = Roster.CHARACTERS[s.char]
-		head.add_child(Hud.label("  " + c0.name, int(em * 1.0), Color.WHITE, true, 4))
-	vb.add_child(head)
-	# the turntable picture (or an empty stage)
-	var stage_h := S.y * 0.2
-	if s == null:
-		var spacer := Control.new()
-		spacer.custom_minimum_size = Vector2(0, stage_h * 0.4)
-		vb.add_child(spacer)
-		vb.add_child(_button_line(["Press ", "A", " to join"], int(em * 1.1)))
-		var spacer2 := Control.new()
-		spacer2.custom_minimum_size = Vector2(0, stage_h * 0.4)
-		vb.add_child(spacer2)
-		if showrooms[i] != null:
-			showrooms[i].queue_free()
-			showrooms[i] = null
-		return panel
-	if showrooms[i] == null:
-		var sr := Showroom.new(Vector2i(480, 300))
-		sr.set_accent(pc)
-		add_child(sr)
-		showrooms[i] = sr
-		sr.show_ride(Roster.CHARACTERS[s.char], Roster.VEHICLES[s.veh], _slot_look(s))
-	var tex := TextureRect.new()
-	tex.texture = showrooms[i].get_texture()
-	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tex.custom_minimum_size = Vector2(0, stage_h)
-	vb.add_child(tex)
-	var c: Dictionary = Roster.CHARACTERS[s.char]
-	var v: Dictionary = Roster.VEHICLES[s.veh]
-	var e: Dictionary = Roster.ENGINES[s.eng]
-	var w: Dictionary = Roster.WHEELS[s.whl]
-	var pt: Dictionary = Roster.PAINTS[s.paint]
-	var row: int = s.row
-	var act := func(r): return row == r and not s.ready
-	vb.add_child(_choice_row(Roster.portrait(c.id), c.name, act.call(0), em, pc))
-	vb.add_child(_choice_row(Roster.portrait(v.id), v.name, act.call(1), em, pc))
-	vb.add_child(_choice_row(Roster.part_icon("engine", e.id), e.name, act.call(2), em, pc))
-	vb.add_child(_choice_row(Roster.part_icon("wheels", w.id), w.name, act.call(3), em, pc))
-	var sw: Color = pt.get("tint", Color.WHITE.lerp(c.color, 0.6))
-	vb.add_child(_choice_row(null, pt.name, act.call(4), em, pc, sw))
-	var tip_text := ""
-	match row:
-		0: tip_text = Roster.class_of(c.id).name + " racer: " + {light = "quick off the line", medium = "good at everything", heavy = "pushes others around"}[Roster.CHARACTER_CLASS.get(c.id, "medium")]
-		1: tip_text = {kart = "Steady and grippy", bike = "Nimble, leans into turns", saucer = "Floats over grass"}[v.id]
-		2: tip_text = e.desc
-		3: tip_text = w.desc
-		4:
-			var locked := 0
-			for p in Roster.PAINTS: if not save.paint_unlocked(p): locked += 1
-			tip_text = pt.desc if locked == 0 else "%s  ·  %d more to unlock in cups" % [pt.desc, locked]
-	var tip := Hud.label(tip_text if not s.ready else " ", int(em * 0.62), Color(1, 1, 1, 0.7), false, 0)
-	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tip.clip_text = true
-	vb.add_child(tip)
-	vb.add_child(_stat_bars(i, em, pc))
-	var asst := _button_line(["Y", " Helper: " + ("ON" if s.assist else "OFF")], int(em * 0.8), Color("#ffe27a") if s.assist else Color(1, 1, 1, 0.75))
-	vb.add_child(asst)
-	if s.ready:
-		var rd := Hud.label("READY!", int(em * 1.25))
-		rd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vb.add_child(rd)
-	else:
-		vb.add_child(_button_line(["A", " ready"], int(em * 0.95)))
-	return panel
+	# the lobby screen is built once and updated in place (LobbyScreen); lobby_sig = "" asks for a rebuild
+	if lobby_sig == "":
+		lobby_screen.clear()
+		lobby_sig = "built"
+	lobby_screen.update_screen(all_ready)
 
 # ======================= SETTINGS AND PAUSE MENUS =======================
 # One small menu system for the lobby settings and the pause menu. Only the player who opened it controls it,
@@ -1086,6 +870,7 @@ func start_race() -> void:
 			showrooms[i].queue_free()
 			showrooms[i] = null
 	_clear_podium()
+	lobby_screen.clear()
 	lobby_ui.visible = false
 	results_ui.visible = false
 	menu = {}
@@ -1233,12 +1018,18 @@ func step_race(dt: float) -> void:
 			ctl = sc_ctl
 			if not test.has("assistbots") and not input.dropped(k.device_id): ctl.item = input.state(k.device_id).item
 		elif k.is_human and not k.finished and test.has("assistbots"):
-			ctl = AI.assist_control(k, track, {steer = 0.0, gas = 1.0, brake = 0.0, drift = test.has("holddrift"), item = false})
+			var r0 := {steer = 0.0, gas = 1.0, brake = 0.0, drift = test.has("holddrift"), item = false}
+			if test.has("helpershort"): r0.steer = -1.0 if track.in_range(k.track_dist, 1250.0, 1300.0) else 0.0
+			var hc0 = extras.helper_control(k, r0) if test.has("helpershort") else null
+			ctl = hc0 if hc0 != null else AI.assist_control(k, track, r0)
 		elif k.is_human and not k.finished and not test.has("botplayers") and not input.dropped(k.device_id):
 			var raw := input.state(k.device_id)
 			var r := {steer = raw.steer, gas = raw.gas_amt, brake = raw.brake_amt, drift = raw.drift, item = raw.item}
 			k.aim = raw.aim_y if abs(raw.aim_y) > 0.5 else 0.0
-			ctl = AI.assist_control(k, track, r) if k.assist else r
+			ctl = r
+			if k.assist:
+				var hc = extras.helper_control(k, r)
+				ctl = hc if hc != null else AI.assist_control(k, track, r)
 		else:
 			ctl = AI.cpu_control(k, track, race_time, dt) if sc_ctl == null else sc_ctl
 			if not k.is_human:
@@ -1248,6 +1039,20 @@ func step_race(dt: float) -> void:
 				var sk: Dictionary = k.skill if not k.skill.is_empty() else AI.SKILLS.pup
 				k.speed_scale = k.base_scale * clampf(1.0 - ahead * 0.0011, sk.catch[0], sk.catch[1])
 		if k.is_human and k.branch == null and (k.assist or test.has("assistbots")): _helper_safety(k, ctl)
+		if test.has("lanebot") and k == humans[0] and k.branch == null:
+			# test driver for the side routes: --lanebot=stairs drives up the staircase, =secret opens the bookcase door
+			var d: float = k.track_dist
+			var w: float = track.wo[track.idx(d)]
+			var want = null
+			if test.lanebot == "stairs" and d > 320 and d < 400: want = -(w + 3.0)
+			if test.lanebot == "secret":
+				if d > 400 and d < 454: want = -(w + 0.5)
+				elif d >= 454 and d < 506: want = -(w + 2.8)
+			if ((d > 396 and d < 432) or (test.lanebot == "secret" and d > 440 and d < 520)) and test.lanebot != "" and int(race_time * 16) != int((race_time - dt) * 16): print("LANE d=%.1f lat=%.2f wo=%.1f y=%.2f gy=%.2f sp=%.1f boost=%.2f" % [d, k.track_lateral, w, k.y, k.ground_y, k.speed, k.boost_time])
+			if want != null:
+				ctl.steer = AI.steer_toward(k, track, want, 6.0 + k.speed * 0.25)
+				ctl.gas = 1.0; ctl.brake = 0.0; ctl.drift = false
+				if int(race_time * 8) != int((race_time - dt) * 8): print("LANE d=%.1f lat=%.2f wo=%.1f y=%.2f gy=%.2f sp=%.1f" % [d, k.track_lateral, w, k.y, k.ground_y, k.speed])
 		elif not k.is_human and k.branch == null: _cpu_dodge(k, ctl)
 		if can_drive and k.item != null and not k.finished and k.branch == null:
 			var wants: bool
@@ -1282,6 +1087,7 @@ func step_race(dt: float) -> void:
 			k.finish_time = race_time
 			k.best_lap = min(k.best_lap, race_time - k.lap_start)
 			finish_order.append(k)
+			sfx.voice("win" if finish_order.size() <= 3 else "lose", k) # podium finishers cheer, the rest grumble
 			if k.is_human:
 				var first := finish_order.size() == 1
 				sfx.play("win" if first else "finish", k)
@@ -1515,12 +1321,22 @@ func collide_karts() -> void:
 				if imp > 3:
 					a.events.append("bump"); b.events.append("bump")
 
+func _say_go(k) -> void:
+	if state == "race": sfx.voice("start", k)
+
 func handle_events() -> void:
 	for k in karts:
+		if k.model != null:
+			for e in k.events: k.model.react(e) # the driver reacts: arms up when hit, a throw, a shove back on boosts
 		if k.is_human:
 			for e in k.events:
+				sfx.extra_event(e, k) # item hits, the Rocket Boost blast, Bouncy Balloon squeaks
 				match e:
-					"boost": sfx.play("boost", k); input.rumble(k.device_id, 0.3, 0.7, 250)
+					"boost":
+						# drift boosts grow with the spark color: orange and purple get a bigger whoosh and a longer rumble
+						var bt: int = k.boost_tier
+						if not k.events.has("use:rocket"): sfx.play("boost", k, 1.0 + 0.15 * max(0, bt - 1))
+						input.rumble(k.device_id, 0.3 + 0.2 * max(0, bt - 1), 0.7 + 0.15 * max(0, bt - 1), 250 + 120 * max(0, bt - 1))
 					"bonk": sfx.play("bonk", k); input.rumble(k.device_id, 0.8, 0.4, 150)
 					"bump": sfx.play("bump", k, 0.7); input.rumble(k.device_id, 0.5, 0.3, 100)
 					"land": sfx.play("land", k); input.rumble(k.device_id, 0.6, 0.3, 120)
@@ -1549,6 +1365,7 @@ func handle_events() -> void:
 		else:
 			# computer racers: players driving near them hear it
 			for e in k.events: sfx.kart_event(e, k)
+		sfx.voice_for_events(k) # the racer's own voice: ouch, an item throw, a big-boost whoop
 		k.events.clear()
 
 func update_hud(dt: float) -> void:
@@ -1560,6 +1377,8 @@ func update_hud(dt: float) -> void:
 	elif last_count > 0:
 		sfx.countdown(0)
 		last_count = 0
+		for k in humans: # each player's racer cheers at GO, a beat after the horn and not all at once
+			get_tree().create_timer(randf_range(0.25, 0.6)).timeout.connect(_say_go.bind(k))
 		sfx.play_music(track.def.get("music", "creakwood"))
 	# a T-rex warning thump for whoever it is chasing
 	var r = items.rex
@@ -1926,6 +1745,7 @@ func update_podium(dt: float) -> void:
 				m.root.rotation.y = sin(results_time * 1.6) * 0.6
 			else:
 				m.root.position.y = pm.y + abs(sin(results_time * 2.0 + pm.place)) * 0.2
+			m.celebrate(dt, time, 1.0 if pm.place == 0 else 0.7) # arms up on the podium
 		fx.animate(dt, time, 0, [], [])
 		_apply_ambience(0, null)
 	if results_time < 2.0: return
@@ -1978,6 +1798,11 @@ func update_pause() -> void:
 			return
 
 # ======================= cameras =======================
+# how a kart is drawn: turned over with the upside-down gallery on the final lap (not in the secret passage)
+func _set_vis(k: Kart) -> void:
+	var inside: bool = k.branch == null and abs(k.track_lateral) < track.wo[track.idx(k.track_dist)] + 0.5 and not fx.is_carried(k)
+	k.vis_xf = track.flip_xf(k.track_dist) if inside else Transform3D.IDENTITY
+
 func update_cam(i: int, k: Kart, dt: float) -> void:
 	if i == 0 and has_meta("free_cam"): return
 	var v: Dictionary = views[i]
@@ -2007,6 +1832,7 @@ func update_cam(i: int, k: Kart, dt: float) -> void:
 	var target_fov: float = 68 + max(0.0, k.speed) * 0.18 + (8.0 if k.boost_time > 0 else 0.0)
 	v.fov += (target_fov - v.fov) * min(1.0, 4 * dt)
 	cam.fov = v.fov
+	if k.vis_xf != Transform3D.IDENTITY: cam.global_transform = k.vis_xf * cam.global_transform
 	_apply_ambience(i, k)
 
 func _apply_ambience(i: int, k) -> void:
@@ -2048,7 +1874,13 @@ func _process(delta: float) -> void:
 		if state == "results": update_results(dt)
 	if state == "lobby": return
 	if not paused:
-		for k in karts: k.model.sync(k, dt, time)
+		RacerModel.race_clock = race_time # drivers crouch for the countdown and settle in after GO
+		for k in karts:
+			_set_vis(k)
+			k.model.sync(k, dt, time)
+			if k.model.voice_cue != "": # a cheer for passing someone or a slump for being passed: say it too
+				sfx.voice(k.model.voice_cue, k)
+				k.model.voice_cue = ""
 		for i in humans.size(): update_cam(i, humans[i], dt)
 		fx.animate(dt, time, race_time, humans, karts)
 		items.animate(dt, time)
@@ -2087,11 +1919,23 @@ func _run_autotest() -> void:
 		get_tree().quit()
 		return
 	if mode == "lobby":
+		if test.has("ready"):
+			for r in str(test.ready).split(","): slots[int(r)].ready = true
 		if test.has("flash"):
 			slots[0].flash = {speed = 2, accel = -2}
 			slots[0].flash_t = 99.0
 		await _wait(1.5)
 		await _shot(shots, "lobby")
+		if test.has("seq"):
+			# change choices and grab the frames right after each press, to catch any flicker
+			var n := 0
+			for press in [["t0", "right"], ["t1", "down"], ["t2", "right"], ["t0", "down"], ["t0", "right"]]:
+				input.fake[press[0]][press[1]] = true
+				for f in 4:
+					await get_tree().process_frame
+					if f == 1: input.fake[press[0]][press[1]] = false
+					await _shot(shots, "seq-%02d" % n)
+					n += 1
 		get_tree().quit()
 		return
 	new_cup()
@@ -2107,6 +1951,8 @@ func _run_autotest() -> void:
 		var per := {}
 		while (state == "race" or (test.has("full") and finish_order.size() < karts.size())) and race_time < float(test.get("seconds", "400")):
 			step_race(STEP)
+			# set pieces (wall ghosts, pendulum, trunks, ...) hit karts from their per-frame code: run them too
+			fx.animate(STEP, race_time, race_time, humans, karts)
 			for k in karts:
 				for e in k.events:
 					events[e] = events.get(e, 0) + 1
@@ -2165,7 +2011,9 @@ func _run_autotest() -> void:
 					k.speed = 20
 				for n in 90:
 					step_race(STEP)
-					for k in karts: k.model.sync(k, STEP, time)
+					for k in karts:
+						_set_vis(k)
+						k.model.sync(k, STEP, time)
 					for i in humans.size(): update_cam(i, humans[i], STEP if n > 0 else 1.0)
 				fx.animate(0.016, time, race_time, humans, karts)
 				await get_tree().process_frame

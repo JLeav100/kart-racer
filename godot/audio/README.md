@@ -19,8 +19,25 @@ Your own kart has layers that follow the driving: engine on throttle / off throt
 drift skid, wind at speed and the boost roar. The three closest other racers are heard through your bus by distance,
 with a little Doppler as they pass. Computer racers' crashes and items are heard by players near them.
 
+Ride parts have their own sound (Jordan's picks, 2026-12-13):
+- Engines add a layer over the vehicle: Rocket `eng-rocket.ogg` (louder with speed), Zippy `eng-zippy.ogg`,
+  Drift Pipes `eng-drift.ogg` plus `drift-pop.ogg` backfires when you let off the gas. Putt-Putt adds nothing.
+- Wheels: Monster rolls on `roll-monster.ogg`, Slick squeals (`squeal.ogg`) when a drift starts, Bouncy squeaks
+  (`squeak-1..3.ogg`) on landings, bumps and while drifting.
+- Item hits: Dino Eggs `egg-smash.ogg`, Chicken Bomb `chicken-boom.ogg`. The Rocket Boost item plays `rocket.ogg`
+  instead of the drift-boost sound.
+
 ## Swapping a sound
 
 Put a CC0 (or family-made) `.ogg` in `audio/sfx/` with the same name, and add it to `/CREDITS.md`. Loops (engines,
 tires, wind, skid, beds) must loop cleanly. `SOUNDS` in `sfx.gd` maps game events to files; several files per
 event are picked at random.
+
+## Racer voices
+
+Every racer has a short line for eight moments, in `audio/sfx/voice/<racer>-<moment>.ogg`: `start` (a beat after GO),
+`boost` (rocket starts, rocket items, the biggest drift boosts), `item` (using an item, lasso or swap), `pass` and
+`drop` (when the driver cheers for passing someone or slumps after being passed), `hit`, `win` (finishing top 3) and
+`lose`. `sfx.voice()` plays them on that racer's player bus; other players within ~24 m hear them quieter. A racer waits
+a couple of seconds between lines so nobody chatters, but a hit, GO, or the finish can cut in. To change a line, drop a
+new `.ogg` with the same name (a kid's own recording works too) and list it in `/CREDITS.md`.

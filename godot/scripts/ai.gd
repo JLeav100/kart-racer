@@ -16,13 +16,19 @@ static func steer_toward(k: Kart, track: Track, lateral: float, lookahead: float
 	var p := track.point_at(k.track_dist + lookahead, lateral)
 	var desired := atan2(p.x - k.x, p.z - k.z)
 	var diff := wrapf(desired - k.heading, -PI, PI)
+	if k.drifting:
+		# in a drift the stick sets the arc (middle = medium arc), so work out the turn rate that reaches the
+		# target point (pure pursuit) and the stick that gives it
+		var dist: float = max(3.0, Vector2(p.x - k.x, p.z - k.z).length())
+		var rate: float = -2.0 * max(0.0, k.speed) * sin(diff) / dist # + = turning right
+		return Kart.drift_stick_for(k.stats, rate * k.drift_dir, k.speed) * k.drift_dir
 	return clampf(-diff * 2.4, -1, 1)
 
 # Fastest speed that still makes the corners ahead with normal steering (or with a drift, if drifting).
 static func safe_speed(k: Kart, track: Track, drifting := false) -> float:
 	var c := track.curvature_ahead(k.track_index, 12 + max(0.0, k.speed) * 0.9)
 	if c <= 1e-4: return 1e9
-	if drifting: return Kart.drift_rate_for(k.stats, 0.55) / c
+	if drifting: return Kart.drift_rate_for(k.stats, 0.95) / c
 	return normal_corner_speed(k.stats, c)
 
 static func normal_corner_speed(st: Dictionary, c: float) -> float:
@@ -58,7 +64,7 @@ static func want_drift(k: Kart, track: Track, steer: float, best_tier: int, dt: 
 	# already drifting: keep going while the corner lasts, or until the wanted spark color
 	var near := track.curvature_ahead(k.track_index, 6 + k.speed * 0.25)
 	var want_tier: int = mini(best_tier, 3)
-	if steer * k.drift_dir < -0.55: k.ai_drift_bad += dt
+	if steer * k.drift_dir < -0.9: k.ai_drift_bad += dt # wants an even wider arc than the drift allows
 	else: k.ai_drift_bad = max(0.0, k.ai_drift_bad - dt)
 	if k.ai_drift_bad > 0.22: return false
 	if k.drift_tier() >= want_tier and k.speed * near < normal * 0.75: return false
@@ -110,10 +116,27 @@ static func dodge_oil(k: Kart, track: Track, lateral: float, always: bool) -> fl
 			lateral = clampf(s.lat + side * 3.4, -h, h)
 	return lateral
 
+# Steer around set-piece obstacles that move across the road (the attic's sliding trunks). Each registers
+# {d, lat, r} in the track's "movers" meta every frame.
+static func dodge_movers(k: Kart, track: Track, lateral: float, always: bool) -> float:
+	if not track.has_meta("movers"): return lateral
+	var L := track.length
+	for m in track.get_meta("movers"):
+		if not always and ((int(m.d) + int(floor(k.ai_phase * 10))) % 10) >= 7: continue
+		var d := fposmod(m.d - k.track_dist, L)
+		if d < 1 or d > 14 + max(0.0, k.speed) * 0.9: continue
+		if abs(lateral - m.lat) < m.r + 2.2:
+			var h := track.half_width_at(track.idx(m.d)) - 1.5
+			var side := 1.0 if lateral >= m.lat else -1.0
+			if abs(m.lat + side * (m.r + 2.4)) > h: side = -side
+			lateral = clampf(m.lat + side * (m.r + 2.4), -h, h)
+	return lateral
+
 static func cpu_control(k: Kart, track: Track, time: float, dt := 1.0 / 120.0) -> Dictionary:
 	var sk: Dictionary = k.skill if not k.skill.is_empty() else SKILLS.pup
 	var look := look_ahead(k, track, 7, 0.45)
 	var want := dodge_oil(k, track, k.ai_lane + sin(time * 0.35 + k.ai_phase) * sk.line, sk.items >= 1)
+	want = dodge_movers(k, track, want, sk.items >= 2)
 	var lane := lane_limit(track, k, want, look)
 	var steer := steer_toward(k, track, lane, look)
 	var drift := false
@@ -134,6 +157,7 @@ static func assist_control(k: Kart, track: Track, raw: Dictionary) -> Dictionary
 	var h := track.half_width_at(k.track_index + int(round(look)))
 	var target := clampf(k.track_lateral + raw.steer * 6, -h * 0.7, h * 0.7)
 	target = dodge_oil(k, track, target, true)
+	target = dodge_movers(k, track, target, true)
 	target = lane_limit(track, k, target, look)
 	var steer := steer_toward(k, track, target, look)
 	# auto-drift: hold a bumper and the helper drifts through the corners for you

@@ -17,6 +17,7 @@ const DRIFT_TIERS = [
 const HIGH_SPEED_FADE := 0.58
 const CANDY_MAX := 10
 const CANDY_SPEED := 0.004 # top speed +0.4% per candy
+const GLIDE_G := 9.0 # falling with bat wings out (normal gravity is 22)
 const HOP_VY := 4.4 # hop takeoff speed (gravity is 22): about 0.4 s in the air, 0.44 m high
 const NO_INPUT = {steer = 0.0, gas = 0.0, brake = 0.0, drift = false, item = false}
 
@@ -62,7 +63,6 @@ var drift_trn := 0.0  # the drift's turn rate, eased so the arc has weight inste
 var hop_time := 9.0   # seconds since the last hop
 var wheel_vis := 0.0  # front wheels: steer normally, point to the outside (counter-steer) in a drift
 var glance := 0.0     # where the driver looks (radians, + = left); set by the game when someone is alongside
-var drift_lane := 0.0   # where across the road you started the drift (the line it holds)
 var drift_latch := false # a hit cancelled the drift: let go of the button before a new one can start
 var _was_drifting := false
 var slip_v := 0.0
@@ -102,6 +102,11 @@ var rival = null         # a computer rival chases this kart (the player it pick
 var draft_time := 0.0    # time spent in someone's slipstream
 var gas_since = null     # race time the gas went down during the countdown (rocket start)
 var candy := 0
+var glide := false       # bat wings out after the Big Leap: a slower fall and a little steering
+var glide_rings := 0     # air rings flown through on this glide (boost on landing)
+var steer_in := 0.0
+var glide_speed := 0.0
+var vis_xf := Transform3D.IDENTITY # how the kart is drawn (turned over in the upside-down gallery)
 var ai_drift := 0.0      # computer/helper drift bookkeeping
 var ai_drift_bad := 0.0
 var branch = null        # Track of the shortcut this kart is on (null = main road)
@@ -192,26 +197,42 @@ static func turn_rate_for(st: Dictionary, spd: float) -> float:
 	var f: float = clampf(a / st.maxSpeed, 0.0, 1.3)
 	return st.turn * low * max(0.25, 1.0 - HIGH_SPEED_FADE * pow(f, 1.5))
 
-# Drift turn rate at a steer amount s (-1 = wide, +1 = tight) relative to the drift direction.
-# How hard a drift turns (radians a second) for a stick amount s (-1 = away from the turn, +1 = into it).
-# With the stick in the middle the drift follows the bend of the road ahead (`road`, as a fraction of turn),
-# so you ride the whole curve; the stick then tightens or opens the line from there. It never goes fully
-# straight, so drifts pay off in corners, not by weaving down a straight.
-const DRIFT_TIGHT := 1.35
-static func drift_rate_for(st: Dictionary, s: float, road := -1.0) -> float:
-	# middle stick: exactly the road's bend (but always a little curve); away: about a third of it; into: much tighter
-	var mid: float = 0.62 if road < 0 else clampf(road, 0.08, DRIFT_TIGHT - 0.25)
-	var wide: float = mid * 0.35
-	# full push is a bit under twice the road's bend: tight enough to cut inside, never a sudden wall
-	var tight: float = min(DRIFT_TIGHT, mid * 1.7 + 0.12)
-	var k: float = mid + ((tight - mid) * s if s >= 0 else (mid - wide) * s)
+# How hard a drift turns (radians a second) for a stick amount s, measured against the drift direction:
+# -1 = pushed away from the turn (wide arc), 0 = stick in the middle (medium arc), +1 = pushed into it (tight arc).
+# Classic kart drifting: once you're in the drift the arc is yours. The track never steers for you, the kart
+# never goes straight or turns the other way, and the middle arc is a touch wider than most corners, so a lazy
+# drift on a gentle bend wants the stick eased toward the middle or out, like any kart racer.
+# Fractions of the kart's turn rate. Plain full-lock steering at top speed is about 0.43 and Creakwood's corners
+# need about 0.3 to 0.47 at full speed, so the middle arc is about what plain steering does, full-in is a bit
+# tighter than plain full lock (a fine dial, not a lunge), and pushing away opens it wide.
+const DRIFT_WIDE := 0.18
+const DRIFT_MID := 0.34
+const DRIFT_TIGHT := 0.50
+static func drift_rate_for(st: Dictionary, s: float) -> float:
+	s = clampf(s, -1.0, 1.0)
+	var k: float = DRIFT_MID + ((DRIFT_TIGHT - DRIFT_MID) * s if s >= 0 else (DRIFT_MID - DRIFT_WIDE) * s)
 	return st.turn * st.drift * k
+
+# The other way round: the stick (relative to the drift, -1..+1, dead zone included) that gives a drift turn rate.
+# Used by computer racers and the driving helper so they can steer a drift the way a player does.
+static func drift_stick_for(st: Dictionary, rate: float, spd: float) -> float:
+	var base: float = st.turn * st.drift * min(1.0, abs(spd) / 5.0)
+	if base <= 0.0: return 0.0
+	var r: float = rate / base
+	var s: float
+	if r <= DRIFT_MID:
+		s = max(-1.0, (r - DRIFT_MID) / (DRIFT_MID - DRIFT_WIDE))
+	else:
+		s = min(1.0, (r - DRIFT_MID) / (DRIFT_TIGHT - DRIFT_MID))
+	return 0.15 + 0.85 * s if s > 0.0 else -0.15 + 0.85 * s if s < 0.0 else 0.0
 
 func top_speed() -> float:
 	return stats.maxSpeed * speed_scale * (1.0 + CANDY_SPEED * candy)
 
-func give_boost(seconds: float) -> void:
+var boost_tier := 0 # spark color of the last drift boost (0 = not a drift boost), for a bigger whoosh
+func give_boost(seconds: float, tier := 0) -> void:
 	boost_time = max(boost_time, seconds)
+	boost_tier = tier
 	events.append("boost")
 
 func apply_impulse(ix: float, iz: float) -> void:
@@ -235,6 +256,7 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	var shielded := shield_time > 0 or bolt_time > 0
 	var slowed_by_grass := offroad and not boosting and not shielded
 	gas_in = ctl.gas
+	steer_in = ctl.steer
 
 	var top: float = top_speed()
 	if slowed_by_grass: top *= st.offroad
@@ -258,6 +280,8 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	if gas <= 0.05 and brake <= 0.05 and not boosting:
 		speed -= sign(speed) * min(abs(speed), 7 * dt)
 	if speed > top: speed = max(top, speed - (35.0 if slowed_by_grass else 16.0) * dt)
+	# gliding on bat wings: you keep the speed you launched with (it decides whether you clear the Big Leap)
+	if glide and y > 0.1: speed = glide_speed
 
 	# --- hop & drift ---
 	var grounded := y <= 0.0001
@@ -273,19 +297,21 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 		hop_time = 0.0
 		events.append("hop")
 	hop_time += dt
-	if ctl.drift and can_drift and not drifting and abs(ctl.steer) > 0.3 and speed > 9:
+	# a drift only starts from a hop: steer during (or just after) the hop to pick the direction. Holding the
+	# button and steering later just steers, so a held button never locks a kid into a slide by surprise.
+	if ctl.drift and can_drift and not drifting and hop_time < 0.45 and abs(ctl.steer) > 0.3 and speed > 9:
 		drifting = true
 		drift_dir = sign(ctl.steer)
-		drift_lane = track_lateral
 		drift_time = 0
-		# carry on from the turn you were already making, then ease into the drift arc
-		drift_trn = ctl.steer * turn_rate_for(st, speed)
+		# the hop breaks the tyres loose: the kart carries straight on for a moment (sliding a little wide),
+		# then the drift arc bites
+		drift_trn = drift_dir * min(abs(ctl.steer) * turn_rate_for(st, speed) * 0.5, drift_rate_for(st, -1.0))
 		# the back kicks out with a little overshoot, so starting a drift has a snap to it
 		slip_v -= drift_dir * (5.0 if st.lean < 0.3 else 2.5)
 	if drifting and (not ctl.drift or speed < 7):
 		var tier := drift_tier()
 		drifting = false
-		if tier > 0 and speed >= 7: give_boost(DRIFT_TIERS[tier].boost * stats.drift)
+		if tier > 0 and speed >= 7: give_boost(DRIFT_TIERS[tier].boost * stats.drift, tier)
 		# straighten up with a kick back the other way
 		slip_v += drift_dir * (3.0 + tier)
 	_was_drifting = drifting
@@ -296,38 +322,28 @@ func update(dt: float, track: Track, ctl: Dictionary, can_drive: bool) -> void:
 	var dir_sign := 1.0 if speed >= 0 else -1.0
 	var trn: float
 	if drifting:
-		# Holding the stick gently into the turn (what most people do without thinking) still just rides the
-		# curve. Only a firm push tightens the line, or a pull the other way opens it.
+		# the stick sets the arc; a small dead zone so a resting thumb is the middle arc
 		var raw_s: float = ctl.steer * drift_dir
-		var s: float = maxf(0.0, raw_s - 0.25) / 0.75 if raw_s >= 0 else minf(0.0, raw_s + 0.2) / 0.8
-		# how much the road ahead bends the way you're drifting (looking about half a second ahead)
-		var bend: float = track.turn_ahead(track_index, 2.0, max(6.0, abs_s * 0.5)) * drift_dir
-		var road: float = max(0.0, bend * abs_s) / max(0.01, st.turn * st.drift) if (branch == null and track_index >= 0) else -1.0
-		var want_trn: float = drift_dir * drift_rate_for(st, s, road) * low_speed
-		if road >= 0:
-			# with the stick near the middle the drift holds your line through the corner: it keeps the lane you
-			# drifted in on and stays pointed along the road. Push the stick and you take over the line.
-			var hold: float = clampf(1.0 - abs(s) * 1.5, 0.0, 1.0)
-			# steering moves the line you're holding, so letting the stick back to the middle keeps the new line
-			drift_lane += (track_lateral - drift_lane) * min(1.0, abs(s) * 10.0 * dt)
-			var road_h: float = atan2(track.tx[track_index], track.tz[track_index])
-			var herr: float = wrapf(heading - road_h, -PI, PI)
-			var lerr: float = track_lateral - drift_lane
-			want_trn += hold * clampf(herr * 1.4 - lerr * 0.15, -0.6, 0.6)
-		drift_trn += (want_trn - drift_trn) * min(1.0, 12.0 * dt)
+		var s: float = maxf(0.0, raw_s - 0.15) / 0.85 if raw_s >= 0 else minf(0.0, raw_s + 0.15) / 0.85
+		var want_trn: float = drift_dir * drift_rate_for(st, s) * low_speed
+		# the arc builds with weight: the kart carries its momentum for a moment, then the slide bites
+		drift_trn += (want_trn - drift_trn) * min(1.0, 5.0 * dt)
 		trn = drift_trn
 		var before := drift_tier()
-		# sparks charge with how hard you're actually turning: corners pay, weaving down a straight doesn't
-		var bite: float = clampf(abs(drift_trn) / (0.45 * st.turn), 0.4, 1.25)
+		# sparks charge with how hard you're actually turning: tight lines charge fastest, wide ones slowest,
+		# and weaving down a straight with a wide drift barely charges at all
+		var bite: float = clampf(abs(drift_trn) / (0.36 * st.turn), 0.35, 1.3)
 		drift_time += dt * bite * (0.85 + 0.15 * st.drift)
-		# purple sparks are earned: you only get them by holding a tight line, not by letting the drift ride
-		if s < 0.3 and drift_time >= DRIFT_TIERS[3].time: drift_time = DRIFT_TIERS[3].time - 0.001
 		if drift_tier() > before: events.append("spark%d" % drift_tier())
-		# the back steps out: a small slide toward the outside while the nose points in. Kept small so the kart's
-		# path follows the corner you steer into (a big slide felt like being shoved to the outside of every drift).
-		# No sideways slide at all: the kart goes exactly where its nose and your stick send it. (Any outward
-		# slide read as the drift pulling you off line, so the swing is now only visual and kept small.)
-		lat *= exp(-st.grip * dt)
+		# the back steps out: the kart slides a little toward the outside of the turn while its nose points in,
+		# like a real kart drift. Small (a few degrees), so it reads as a slide, not a shove off the road.
+		var slide: float = -drift_dir * abs_s * 0.07 * clampf(abs(drift_trn) / (DRIFT_MID * st.turn * st.drift), 0.5, 1.4)
+		lat += (slide - lat) * min(1.0, 6.0 * dt)
+		if glide and y > 0.1:
+			# gliding over the Big Leap: a drift held off the lip keeps its sparks but flies straight,
+			# so it can't carry the kart sideways past the air rings or the landing
+			trn = 0.0
+			lat *= exp(-st.grip * dt)
 	else:
 		trn = ctl.steer * turn_rate_for(st, speed)
 		lat *= exp(-st.grip * dt)
@@ -366,11 +382,12 @@ func follow_ground(main: Track, dt: float) -> void:
 	var g_lat: float = b_lat if branch != null else track_lateral
 	var g_idx: int = b_index if branch != null else track_index
 	var g := track.ground_at(g_dist, g_lat)
+	if branch == null and main.has_meta("lane_raise"): g += main.get_meta("lane_raise").call(g_dist, g_lat) # the hall's staircase
 	var hole := not is_finite(g)
 	if hole: g = track.center_y(g_dist)
 	var gv := (g - ground_y) / dt if ground_ok else 0.0
 	var ab := ground_y + y + vy * dt
-	vy -= 22 * dt
+	vy -= (GLIDE_G if glide and vy < 0 else 22.0) * dt
 	ground_y = g; ground_ok = true
 	y = ab - g
 	if not hole and y <= 0.05 and y > -2.5 and vy <= gv + 0.5:
@@ -379,6 +396,10 @@ func follow_ground(main: Track, dt: float) -> void:
 		y = 0
 		vy = clampf(gv, -15, 15)
 		air_time = 0
+		if glide:
+			glide = false
+			if glide_rings > 0: give_boost(0.5 + 0.4 * glide_rings)
+			glide_rings = 0
 	else:
 		air_time += dt
 	var i := track.ring(g_idx)
@@ -422,6 +443,10 @@ func collide_with_track(track: Track) -> void:
 		plat = sgn * lim
 	track_lateral = plat
 	offroad = not track.gap[track.ring(p.index)] and abs(plat) > track.half_width_at(p.index) + track.curb_width * 0.6
+	if offroad and track.has_meta("paved"):
+		# floored places beside the road (the secret passage behind the gallery's bookcases)
+		for pz in track.get_meta("paved"):
+			if track.in_range(track_dist, pz.from, pz.to) and plat >= pz.lo and plat <= pz.hi: offroad = false
 
 	var dd: float = p.dist - track_dist
 	if dd > track.length / 2: dd -= track.length
@@ -443,6 +468,20 @@ func _wall_bounce(nx: float, nz: float) -> void:
 			speed *= 0.85
 			events.append("bonk")
 
+# A wall along the road at a set sideways offset (the secret bookcases, the staircase banister): put the kart
+# back at `to` and bounce off it like off the road's own walls. sgn = which side the wall is on (-1 left, +1 right).
+func push_off_line(track: Track, d: float, to: float, sgn: float) -> void:
+	var p := track.point_at(d, to)
+	x = p.x; z = p.z
+	track_lateral = to
+	var i := track.idx(d)
+	var nx: float = -track.tz[i] * sgn
+	var nz: float = track.tx[i] * sgn
+	_wall_bounce(nx, nz)
+	var along := atan2(track.tx[i], track.tz[i])
+	var dh := wrapf(along - heading, -PI, PI)
+	if abs(dh) < PI / 2: heading += dh * 0.15
+
 # On a shortcut branch: the branch's own fences and mud, and progress counted along the main road.
 var branch_info: Dictionary = {} # {from, to, open_side_until, open_side_after} from the shortcut
 func _collide_branch(main: Track) -> void:
@@ -453,7 +492,10 @@ func _collide_branch(main: Track) -> void:
 	var lim: float = br.wall_offset_at(p.index) - stats.radius
 	# in the Y-junctions the side facing the main road is open
 	var open_side: bool = plat > 0 and (p.dist < branch_info.get("open_until", 0.0) or p.dist > br.length - branch_info.get("open_last", 0.0))
-	if abs(plat) > lim and not open_side:
+	# the plank trail over the bog has no rails: drive off it and you fall in (see TrackExtras.step)
+	var bridge = branch_info.get("bridge", null)
+	var on_planks: bool = bridge != null and p.dist > bridge[0] and p.dist < bridge[1]
+	if abs(plat) > lim and not open_side and not on_planks:
 		var sgn := signf(plat)
 		var ov: float = abs(plat) - lim
 		var nx: float = -p.tz * sgn

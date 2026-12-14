@@ -69,6 +69,11 @@ func frame(target: Vector3, dist: float, pitch: float, yaw := 0.0) -> void:
 	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	cam.look_at_from_position(target + dir * dist, target, Vector3.UP)
 
+# frame the whole turntable for a picture of this shape (wide pictures need the camera less far back)
+func fit(aspect: float) -> void:
+	var dist: float = 6.9 if aspect >= 1.5 else 6.9 * 1.5 / max(aspect, 0.6)
+	frame(Vector3(0, 0.3, 0), dist, 0.3)
+
 func set_accent(c: Color) -> void:
 	accent = c
 	_ring_mat.albedo_color = c

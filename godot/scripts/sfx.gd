@@ -1,5 +1,5 @@
 # Sound for Leavitt Lanes: effects, engines, tires, wind, room echo, ambience and music, mixed like a console racer.
-# All recordings are CC0 (listed in CREDITS.md). See godot/audio/README.md for the mix layout and how to swap a sound.
+# All effects are CC0; the Creakwood music is CC-BY 3.0 (all listed in CREDITS.md). See godot/audio/README.md for the mix layout and how to swap a sound.
 #
 # Buses (made in _ready):
 #   Master  <- hard limiter, so four players at once never crackle
@@ -21,24 +21,32 @@ const SOUNDS = {
 	bump = [["bump-1.ogg"], ["bump-2.ogg"], ["bump-3.ogg"]], land = [["land-1.ogg"], ["land-2.ogg"]],
 	launch = [["launch.ogg"]], blocked = [["blocked.ogg"]], shield = [["shield.ogg"]],
 	oil = [["oil.ogg"]], slip = [["slip.ogg"]], lasso = [["lasso.ogg"]], yanked = [["yanked.ogg"]],
-	swap = [["swap.ogg"]], roar = [["roar-1.ogg"], ["roar-2.ogg"]], stomp = [["stomp.ogg"]],
+	swap = [["swap.ogg"]], roar = [["roar-1.ogg"]], stomp = [["stomp.ogg"]],
 	pickup = [["pickup.ogg"]], candy = [["candy.ogg"]], lap = [["lap.ogg"]], finallap = [["final-lap.ogg"]],
 	finish = [["finish.ogg"]], win = [["win.ogg"]],
 	select = [["ui-select.ogg"]], tick = [["ui-tick.ogg"]], join = [["ui-join.ogg"]], back = [["ui-back.ogg"]],
 	ready = [["ui-ready.ogg"]], pause = [["ui-pause.ogg"]], unpause = [["ui-pause.ogg", 1.12]],
 	spark1 = [["spark.ogg", 1.0, 0.55]], spark2 = [["spark.ogg", 1.12, 0.65]], spark3 = [["spark.ogg", 1.25, 0.75]],
 	wisp = [["wisp.ogg"]], rescue = [["rescue.ogg"]], rexsteps = [["rexsteps.ogg"]],
-	eggs = [["eggs.ogg"]], weed = [["weed.ogg"]], bat = [["bat.ogg"]], chicken = [["chicken-1.ogg"], ["chicken-2.ogg"]],
+	eggs = [["throw.ogg"]], weed = [["weed.ogg"]], bat = [["bat.ogg"]], chicken = [["chicken-1.ogg"], ["chicken-2.ogg"]],
 	clocktick = [["clock-tick.ogg"]], clocktock = [["clock-tock.ogg"]],
 	hands = [["hands.ogg"]], ghost = [["ghost.ogg"]], sputter = [["sputter.ogg"]], throw = [["throw.ogg"]],
+	# Jordan's picks (2026-12-13): the Rocket Boost item, item hits, wheel and engine-part accents
+	rocket = [["rocket.ogg"]], egghit = [["egg-smash.ogg"]], chickenboom = [["chicken-boom.ogg"]],
+	squeal = [["squeal.ogg"]], squeak = [["squeak-1.ogg"], ["squeak-2.ogg"], ["squeak-3.ogg"]],
+	driftpop = [["drift-pop.ogg", 1.0, 0.8], ["drift-pop.ogg", 1.15, 0.6], ["drift-pop.ogg", 0.9, 0.7]],
 }
+# each engine part adds its own sound on top of the vehicle's engine (Putt-Putt adds none)
+const ENGINE_PARTS = {rocket = "eng-rocket.ogg", zippy = "eng-zippy.ogg", drift = "eng-drift.ogg"}
+# Monster Wheels roll on chunky tires everywhere (road and dirt)
+const MONSTER_ROLL := "roll-monster.ogg"
 # sounds that are the player's own UI: not placed in the world, never echoed
 const UI = ["count3", "count2", "count1", "go", "select", "tick", "join", "back", "ready", "pause", "unpause"]
 # how far other racers' sounds carry (meters)
 const HEAR := 48.0
 # big moments push the music down for a moment: name -> [dB, seconds]
 const DUCK = {finish = [-9.0, 3.0], win = [-12.0, 4.0], finallap = [-8.0, 2.4], lap = [-4.0, 1.2], stomp = [-6.0, 1.6],
-	roar = [-5.0, 1.6], go = [-3.0, 1.0]}
+	roar = [-5.0, 1.6], go = [-3.0, 1.0], chickenboom = [-4.0, 1.0]}
 # room echo presets [room_size, damping, wet, predelay ms]
 const ROOMS = {
 	outside = [0.25, 0.6, 0.05, 30.0], hall = [0.82, 0.35, 0.30, 45.0], room = [0.6, 0.5, 0.24, 25.0],
@@ -204,8 +212,11 @@ func _fire(s: AudioStream, bus: String, v: float, pitch: float, name: String) ->
 
 # sounds for a computer racer's events, heard by players near it
 func kart_event(e: String, k) -> void:
+	extra_event(e, k)
 	match e:
-		"boost", "bonk", "land", "slip", "stomp", "roar", "lasso", "swap", "blocked", "shield", "wisp", "rescue":
+		"boost":
+			if not k.events.has("use:rocket"): play("boost", k)
+		"bonk", "land", "slip", "stomp", "roar", "lasso", "swap", "blocked", "shield", "wisp", "rescue":
 			play(e, k)
 		"bump": play("bump", k, 0.7)
 		"launch": play("launch", k)
@@ -214,6 +225,68 @@ func kart_event(e: String, k) -> void:
 		"sputter": play("sputter", k)
 		_:
 			if e.begins_with("use:"): use_item(e.substr(4), k)
+
+# ---------- racer voices ----------
+# What each racer says when something happens to them (Jordan's picks, 2026-12-13): audio/sfx/voice/<racer>-<moment>.ogg.
+# Moments: start (GO), boost (big boosts only), item, pass, hit, drop (lost a place), win (top 3), lose.
+# Batsy the rescue bat has its own set (batsy-*.ogg). Their own player hears it fully; other players nearby by distance.
+# One racer never talks over themselves: a short wait after each line (hits can cut in sooner).
+const VOICE_GAP = {"start": 2.0, "boost": 4.0, "item": 2.5, "pass": 3.0, "hit": 1.5, "drop": 3.0, "win": 0.0, "lose": 0.0}
+const VOICE_REACH := 24.0
+var _voice_next := {} # racer (or "batsy") -> time it may speak again
+var _voice_left := {} # racer -> the moment it is saying now and when it ends
+
+func voice(moment: String, k, who := "") -> void:
+	if paused or k == null: return
+	var id: String = who if who != "" else str(k.character.get("id", ""))
+	var s := _stream("voice/%s-%s.ogg" % [id, moment])
+	if s == null: return
+	var now := Time.get_ticks_msec() / 1000.0
+	var key = k if who == "" else who
+	var urgent: bool = moment in ["start", "hit", "win", "lose"]
+	if now < _voice_next.get(key, 0.0) and not (urgent and _voice_left.get(key, "") != moment): return
+	_voice_next[key] = now + max(VOICE_GAP.get(moment, 2.5), s.get_length())
+	_voice_left[key] = moment
+	var base: float = 0.95 * volume.sfx
+	if listeners.is_empty():
+		var bus := "P%d" % (slot_of[k] + 1) if slot_of.has(k) else "UI"
+		_fire(s, bus, base, 1.0, "voice:" + id)
+		return
+	for L in listeners:
+		var g := 1.0
+		if L.k != k:
+			var d: float = _pos(L.k).distance_to(_pos(k))
+			if d > VOICE_REACH: continue
+			g = _atten(d) * 0.5
+		if n_players > 1: g *= 0.85
+		_fire(s, L.bus, base * g, 1.0, "voice:" + id)
+
+# Which line a racer says for this frame's events: getting hit beats using an item beats a boost.
+func voice_for_events(k) -> void:
+	var cue := ""
+	for e in k.events:
+		if e.begins_with("hit:") or e in ["slip", "stomp", "lassoed", "swapped"]: cue = "hit"; break
+		if cue != "item" and (e.begins_with("use:") or e in ["lasso", "swap"]): cue = "item"
+		elif cue == "" and e == "boost" and (k.boost_tier >= 3 or (k.boost_tier == 0 and k.boost_time >= 1.4)): cue = "boost" # rocket starts, rocket items, the biggest drift boosts
+		elif e == "rescue": voice("start", k, "batsy") # Batsy squeaks as she scoops you up
+	if "use:bat" in k.events: voice("item", k, "batsy")
+	if cue != "": voice(cue, k)
+
+# sounds every racer's events get on top of the basics (human and computer racers alike):
+# the Rocket Boost item's own blast, item hits, and Bouncy Balloon squeaks
+func extra_event(e: String, k) -> void:
+	match e:
+		"use:rocket": play("rocket", k)
+		"hit:dino": play("egghit", k)
+		"hit:chicken": play("chickenboom", k)
+		"land", "bump":
+			if _wheels(k) == "bouncy": play("squeak", k, 0.8 if e == "land" else 0.5)
+
+func _wheels(k) -> String:
+	return k.wheels.get("id", "standard") if "wheels" in k and k.wheels is Dictionary else "standard"
+
+func _engine_part(k) -> String:
+	return k.engine.get("id", "putt") if "engine" in k and k.engine is Dictionary else "putt"
 
 # the sound of using each item
 func use_item(id: String, k) -> void:
@@ -288,16 +361,20 @@ func start_engines(humans: Array, karts: Array = [], trk = null) -> void:
 		var eng := _engine_files(k)
 		own.on = _layer(eng[0], bus)
 		own.off = _layer(eng[1], bus)
-		own.roll = _layer("roll-road.ogg", bus)
+		var monster := _wheels(k) == "monster"
+		own.roll = _layer(MONSTER_ROLL if monster else "roll-road.ogg", bus)
 		own.wood = _layer("roll-wood.ogg", bus)
-		own.dirt = _layer("roll-dirt.ogg", bus)
+		own.dirt = _layer(MONSTER_ROLL if monster else "roll-dirt.ogg", bus)
+		var part := _engine_part(k)
+		if ENGINE_PARTS.has(part): own.part = _layer(ENGINE_PARTS[part], bus)
 		own.skid = _layer("skid.ogg", bus)
 		own.wind = _layer("wind.ogg", bus)
 		own.burn = _layer("boost-loop.ogg", bus)
 		var near := []
 		for j in NEAR_VOICES:
 			near.append({player = _layer(eng[0], bus), k = null, level = 0.0, pitch = 1.0, file = eng[0]})
-		listeners.append({k = k, bus = bus, own = own, near = near, wet = 0.05, size = 0.25, damp = 0.6, pre = 30.0, gas = 0.0})
+		listeners.append({k = k, bus = bus, own = own, near = near, wet = 0.05, size = 0.25, damp = 0.6, pre = 30.0, gas = 0.0,
+			part = part, pops = [], was_drifting = false, squeak_at = 0.0})
 
 func _engine_files(k) -> Array:
 	match k.vehicle.id:
@@ -407,6 +484,7 @@ func update_engines(dt := -1.0) -> void:
 		var wind := pow(clampf(f, 0, 1.3), 2.0) * 0.22 + (0.12 if air else 0.0)
 		_setv(L.own.wind, wind * sfxv * many, 0.85 + f * 0.3)
 		_setv(L.own.burn, (0.45 if k.boost_time > 0 else 0.0) * sfxv * many, 1.0)
+		_update_parts(L, k, f, pitch, eng, air)
 		# the nearest other racers' engines, with Doppler
 		_update_near(L, dt, sfxv * many)
 		# room echo follows where this player is
@@ -418,6 +496,34 @@ func update_engines(dt := -1.0) -> void:
 		verb.room_size = L.size; verb.damping = L.damp; verb.wet = L.wet; verb.predelay_msec = L.pre
 	_update_ambience(dt)
 	_update_music(dt)
+
+# engine-part layer, Drift Pipes pops, Slick squeal, Bouncy squeaks (own kart only)
+func _update_parts(L: Dictionary, k, f: float, pitch: float, eng: float, air: bool) -> void:
+	if L.own.has("part"):
+		var v := 0.0
+		match L.part:
+			"rocket": v = eng * (0.15 + 0.85 * pow(clampf(f, 0, 1), 1.5)) * 0.9 # roars louder the faster you go
+			"zippy": v = eng * (0.3 + 0.7 * L.gas) * 0.75
+			"drift": v = eng * (0.45 + 0.35 * L.gas) * 0.8
+		_setv(L.own.part, v, pitch * (1.08 if L.part == "zippy" else 0.95))
+	# Drift Pipes: a few backfire pops when you let off the gas at speed
+	if L.part == "drift":
+		if L.get("gas_was", 0.0) > 0.6 and L.gas < 0.45 and f > 0.45 and L.pops.is_empty():
+			var n := randi_range(2, 3)
+			for i in n: L.pops.append(clock + 0.05 + i * randf_range(0.12, 0.22))
+		while not L.pops.is_empty() and clock >= L.pops[0]:
+			L.pops.pop_front()
+			play("driftpop", k, 0.9)
+		L.gas_was = L.gas
+	var drifting: bool = k.drifting and not air
+	match _wheels(k):
+		"slick":
+			if drifting and not L.was_drifting and f > 0.3: play("squeal", k, 0.75)
+		"bouncy":
+			if drifting and clock >= L.squeak_at:
+				play("squeak", k, 0.4)
+				L.squeak_at = clock + randf_range(1.2, 2.5)
+	L.was_drifting = drifting
 
 func _update_near(L: Dictionary, dt: float, gain: float) -> void:
 	var me = L.k
